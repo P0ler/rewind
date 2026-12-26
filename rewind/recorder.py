@@ -148,6 +148,7 @@ class Recorder:
 
     def run(self):
         last_prune = 0
+        fault = ""
         while not self._stop.is_set():
             if time.time() - last_prune > 600:
                 last_prune = time.time()  # first, so a failure is not retried at once
@@ -157,8 +158,10 @@ class Recorder:
                     self.error = f"Old moments were not deleted: {exc}"
             try:
                 self.step()
+                if self.error and self.error == fault:
+                    self.error = ""  # the last failure did not repeat
             except Exception as exc:
-                self.error = f"{type(exc).__name__}: {exc}"
+                fault = self.error = f"{type(exc).__name__}: {exc}"
             self._stop.wait(self.cfg["interval"])
 
     def start(self):

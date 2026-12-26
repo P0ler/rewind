@@ -413,5 +413,11 @@ def fill(store, visual_on=True):
         meta = {"title": title, "app": app, "text": ocr.read_text(image), "files": [],
                 "folders": [],
                 "tabs": [{"url": url, "title": title, "active": True}] if url else []}
-        vec = visual.embed_image(image, store.dir / "models") if visual_on else None
+        vec = None
+        if visual_on:
+            try:
+                vec = visual.embed_image(image, store.dir / "models")
+            except Exception as exc:
+                visual_on = False
+                print(f"Description search is off: {exc}", flush=True)
         store.add(capture.to_jpeg(image), meta, vec, ts=ts)

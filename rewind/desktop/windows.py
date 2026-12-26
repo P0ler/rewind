@@ -69,7 +69,10 @@ def open_items():
         pythoncom.CoInitialize()
         folders = []
         for window in win32com.client.Dispatch("Shell.Application").Windows():
-            path = window.Document.Folder.Self.Path
+            try:
+                path = window.Document.Folder.Self.Path
+            except Exception:
+                continue
             if os.path.isdir(path):
                 folders.append(path)
         return {"folders": sorted(set(folders))}
