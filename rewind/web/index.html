@@ -4,51 +4,134 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Rewind</title>
+<link rel="icon" href="data:,">
 <style>
-:root{--bg:#0d0f14;--panel:#171a22;--line:#2a2f3d;--text:#e8eaf0;--mute:#8b93a7;--accent:#7c9cff}
+:root{--bg:#0d0f14;--panel:#171a22;--line:#2a2f3d;--text:#e8eaf0;--mute:#8b93a7;--accent:#7c9cff;--hit:#ffc857;--bad:#ff7a85}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,sans-serif;height:100vh;display:flex;flex-direction:column}
-header,footer{padding:12px 20px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-header b{font-size:18px;margin-right:8px}
-input[type=search]{flex:1;min-width:200px}
-input,button,select{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 12px;font:inherit}
-button{cursor:pointer}button:hover{border-color:var(--accent)}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,sans-serif;height:100vh;height:100dvh;display:flex;flex-direction:column}
+header,footer{padding:12px 20px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;flex:none}
+header{border-bottom:1px solid var(--line)}
+header b{font-size:18px;margin-right:4px}
+input[type=search]{flex:1;min-width:180px}
+input,button,select{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:7px 12px;font:inherit}
+button{cursor:pointer}button:hover:not(:disabled){border-color:var(--accent)}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .primary{background:var(--accent);color:#08102a;border-color:var(--accent);font-weight:600}
-#results{display:flex;gap:8px;overflow-x:auto;padding:0 20px}
-#results img{height:90px;border-radius:6px;border:1px solid var(--line);cursor:pointer}
-main{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:8px 20px}
-#shot{max-width:100%;max-height:100%;border-radius:10px;border:1px solid var(--line)}
-#empty{color:var(--mute);text-align:center}
-footer{flex-direction:column;align-items:stretch;border-top:1px solid var(--line)}
-#slider{width:100%;accent-color:var(--accent)}
-.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
-#when{font-weight:600}#what{color:var(--mute);flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.check{display:flex;gap:6px;align-items:center;color:var(--mute)}
+#status{display:flex;gap:6px;align-items:center;color:var(--mute);font-size:13px}
+#status::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--mute)}
+#status.rec::before{background:var(--bad);animation:pulse 1.6s infinite}
+#status.paused::before{background:var(--hit)}
+@keyframes pulse{50%{opacity:.25}}
+#banner{margin:0;padding:8px 20px;background:#3a2a12;color:#ffdf9e;flex:none}
+#banner.bad{background:#3b1820;color:#ffc2c8}
+#search{flex:none;padding:8px 20px 0}
+#searchInfo{color:var(--mute);font-size:13px;margin-bottom:4px}
+.strip{display:flex;gap:8px;overflow-x:auto;align-items:center;padding:3px}
+.thumb{flex:none;padding:0;border-radius:8px;overflow:hidden;width:128px;display:flex;flex-direction:column;border-width:2px}
+.thumb img{width:100%;height:68px;object-fit:cover;background:#000;display:block}
+.thumb span{font-size:11px;color:var(--mute);padding:2px 4px;white-space:nowrap}
+.thumb[aria-current=true]{border-color:var(--accent)}
+.thumb[aria-current=true] span{color:var(--text)}
+main{flex:1;min-height:160px;position:relative;margin:10px 20px}
+#shot{position:absolute;inset:0;margin:auto;max-width:100%;max-height:100%;border-radius:10px;border:1px solid var(--line)}
+#empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:var(--mute);border:1px dashed var(--line);border-radius:12px;padding:20px;overflow:auto}
+#empty h2{margin:0 0 6px;color:var(--text);font-size:18px}
+#empty p{margin:0;max-width:460px}
+footer{flex-direction:column;align-items:stretch;border-top:1px solid var(--line);gap:8px}
+#film{justify-content:safe center;min-height:96px}
+.gap{flex:none;color:var(--mute);font-size:11px;text-align:center;border-left:1px dashed var(--line);border-right:1px dashed var(--line);padding:18px 6px}
+#trackBox{position:relative}
+#track{display:block;width:100%;height:46px;cursor:pointer;touch-action:none;border-radius:8px}
+#tip{position:absolute;bottom:50px;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:2px 8px;font-size:12px;white-space:nowrap;pointer-events:none}
+.ends{display:flex;justify-content:space-between;color:var(--mute);font-size:12px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#info{flex:1;min-width:200px}
+#when{font-weight:600}#ago{color:var(--accent);margin-left:8px}
+#what{color:var(--mute);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-height:21px}
+.controls button{min-width:40px}
 dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:12px;max-width:640px;width:90%}
-dialog ul{word-break:break-all;max-height:40vh;overflow:auto}
+dialog::backdrop{background:#000a}
+dialog h3{margin-top:0}
+dialog ul{word-break:break-all;max-height:30vh;overflow:auto}
+dialog .row{justify-content:flex-end;margin-top:14px}
+kbd{border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:0 6px;font:12px ui-monospace,monospace}
+dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px}dd{margin:0;color:var(--mute)}
 a{color:var(--accent)}
+#toast{position:fixed;left:50%;top:16px;transform:translateX(-50%);background:var(--panel);border:1px solid var(--accent);border-radius:8px;padding:8px 16px;z-index:5;max-width:90%}
+@media (max-width:640px){
+  header,footer{padding:8px 12px}
+  #search{padding:8px 12px 0}
+  main{margin:8px 12px}
+  input[type=search]{order:5;flex-basis:100%}
+  .thumb{width:96px}.thumb img{height:52px}#film{min-height:80px}.gap{padding:12px 4px}
+  .controls{width:100%;justify-content:center}
+  #resume{width:100%}
+}
+@media (max-height:600px){body{height:auto;min-height:100vh}main{min-height:260px}}
+@media (prefers-reduced-motion:reduce){#status.rec::before{animation:none}}
 </style>
 </head>
 <body>
 <header>
   <b>⏪ Rewind</b>
-  <input type="search" id="q" placeholder="Search anything you saw…">
-  <label><input type="checkbox" id="visual"> Describe it</label>
+  <span id="status" role="status">Connecting…</span>
+  <input type="search" id="q" placeholder="Search anything you saw…  ( / )" aria-label="Search">
+  <label class="check" title="Search by what the picture looks like instead of its text"><input type="checkbox" id="visual"> Describe it</label>
   <button id="pause">Pause</button>
-  <select id="forget">
+  <select id="forget" aria-label="Forget recorded moments">
     <option value="">Forget…</option><option value="5">Last 5 minutes</option>
     <option value="60">Last hour</option><option value="1440">Last day</option>
     <option value="10000000">Everything</option>
   </select>
+  <button id="helpBtn" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button>
 </header>
-<div id="results"></div>
-<main><img id="shot" alt="Screen at the selected time" hidden><div id="empty">No moments yet. Leave Rewind running for a minute.</div></main>
+<p id="banner" role="alert" hidden></p>
+<section id="search" hidden><div id="searchInfo" aria-live="polite"></div><div id="results" class="strip"></div></section>
+<main>
+  <img id="shot" alt="Screen at the selected time" hidden>
+  <div id="empty"><h2 id="emptyTitle">Loading your timeline…</h2><p id="emptyText"></p></div>
+</main>
 <footer>
-  <input type="range" id="slider" min="0" max="0" value="0" aria-label="Timeline">
-  <div class="row"><span id="when"></span><span id="what"></span><span id="status"></span>
-    <button class="primary" id="resume">Resume from here</button></div>
+  <div id="film" class="strip" aria-label="Filmstrip"></div>
+  <div id="trackBox">
+    <canvas id="track" tabindex="0" role="slider" aria-label="Timeline" aria-valuemin="1" aria-valuemax="1" aria-valuenow="1"></canvas>
+    <div id="tip" hidden></div>
+  </div>
+  <div class="ends"><span id="first"></span><span id="count"></span><span id="last"></span></div>
+  <div class="row">
+    <div id="info"><div><span id="when"></span><span id="ago"></span></div><div id="what"></div></div>
+    <div class="row controls">
+      <button id="toStart" title="Oldest (Home)" aria-label="Oldest">⏮</button>
+      <button id="prev" title="Step back (←)" aria-label="Step back">◀</button>
+      <button id="play" title="Play / stop (Space)">▶ Play</button>
+      <button id="next" title="Step forward (→)" aria-label="Step forward">▶</button>
+      <button id="toEnd" title="Latest (End)" aria-label="Latest">⏭</button>
+      <select id="speed" aria-label="Playback speed">
+        <option value="1200">0.5×</option><option value="700" selected>1×</option>
+        <option value="350">2×</option><option value="140">5×</option>
+      </select>
+    </div>
+    <button class="primary" id="resume" title="Reopen what was on screen (R)" disabled>Resume from here</button>
+  </div>
 </footer>
 <dialog id="dlg"><h3>Go back to this moment</h3><div id="plan"></div>
-  <div class="row"><button class="primary" id="go">Open these</button><button id="close">Cancel</button></div></dialog>
+  <div class="row"><button id="close">Cancel</button><button class="primary" id="go">Open these</button></div></dialog>
+<dialog id="help"><h3>Keyboard shortcuts</h3>
+  <dl>
+    <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Step one moment (hold <kbd>Shift</kbd> for ten)</dd>
+    <dt><kbd>Home</kbd> <kbd>End</kbd></dt><dd>Oldest or latest moment</dd>
+    <dt><kbd>Space</kbd></dt><dd>Play or stop</dd>
+    <dt><kbd>[</kbd> <kbd>]</kbd></dt><dd>Jump to the previous or next break in time</dd>
+    <dt><kbd>/</kbd></dt><dd>Search (<kbd>Enter</kbd> opens the first result)</dd>
+    <dt><kbd>Esc</kbd></dt><dd>Clear search</dd>
+    <dt><kbd>R</kbd></dt><dd>Resume from here</dd>
+    <dt><kbd>?</kbd></dt><dd>This help</dd>
+  </dl>
+  <form method="dialog" class="row"><button>Close</button></form></dialog>
+<div id="toast" role="status" hidden></div>
 <script>
 const token = new URLSearchParams(location.search).get('token') || sessionStorage.token || '';
 sessionStorage.token = token; history.replaceState(null, '', '/');
@@ -64,59 +147,330 @@ async function api(path, body) {
 }
 const src = id => `/api/image?id=${id}&token=${encodeURIComponent(token)}`;
 
-async function show(index) {
-  const m = moments[index]; if (!m) return;
-  current = m[0]; $('slider').value = index;
-  $('shot').src = src(m[0]); $('shot').hidden = false; $('empty').hidden = true;
-  $('when').textContent = new Date(m[1] * 1000).toLocaleString();
-  const data = await api('/api/moment?id=' + m[0]);
-  if (current !== m[0]) return;
-  meta = data; $('what').textContent = [data.app, data.title].filter(Boolean).join(' · ');
+const GAP = 90;               // seconds without a moment that counts as a break
+let index = 0, paused = false, loaded = false, playing = null, hits = new Set();
+let layout = {xs: [], gaps: [], slot: 0};
+const thumbs = new Map();     // id -> filmstrip button, so images are not refetched
+
+function explain(e) {
+  if (e.message === 'forbidden') return 'Access denied. Open the timeline with the full link Rewind printed at startup.';
+  if (e instanceof TypeError) return 'Cannot reach Rewind. Is it still running?';
+  return e.message || 'Something went wrong.';
 }
 
+let toastTimer;
+function toast(message) {
+  $('toast').textContent = message; $('toast').hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').hidden = true, 5000);
+}
+
+function span(seconds) {
+  const s = Math.max(0, Math.round(seconds));
+  if (s < 60) return s + 's';
+  if (s < 3600) return Math.round(s / 60) + 'm';
+  if (s < 86400) return Math.floor(s / 3600) + 'h' + (Math.floor(s % 3600 / 60) ? ' ' + Math.floor(s % 3600 / 60) + 'm' : '');
+  return Math.floor(s / 86400) + 'd' + (Math.floor(s % 86400 / 3600) ? ' ' + Math.floor(s % 86400 / 3600) + 'h' : '');
+}
+const ago = ts => Date.now() / 1000 - ts < 5 ? 'just now' : span(Date.now() / 1000 - ts) + ' ago';
+const full = ts => new Date(ts * 1000).toLocaleString();
+const short = ts => new Date(ts * 1000).toLocaleString([], {weekday: 'short', hour: '2-digit', minute: '2-digit'});
+
+function banner(message, bad) {
+  $('banner').textContent = message; $('banner').hidden = !message;
+  $('banner').classList.toggle('bad', !!bad);
+}
+
+function emptyState(title, text) {
+  $('emptyTitle').textContent = title; $('emptyText').textContent = text;
+  $('empty').hidden = false; $('shot').hidden = true;
+}
+
+/* ---------- selected moment ---------- */
+async function show(i) {
+  if (!moments.length) return;
+  i = Math.min(Math.max(i, 0), moments.length - 1);
+  const m = moments[i];
+  index = i;
+  const changed = current !== m[0];
+  current = m[0];
+  updateView();
+  if (!changed && meta) return;
+  if (changed) {
+    meta = null; $('resume').disabled = true; $('what').textContent = '';
+    $('empty').hidden = true; $('shot').hidden = false; $('shot').src = src(m[0]);
+  }
+  try {
+    const data = await api('/api/moment?id=' + m[0]);
+    if (current !== m[0]) return;
+    meta = data; $('resume').disabled = false;
+    $('what').textContent = $('what').title = [data.app, data.title].filter(Boolean).join(' · ') || 'Untitled window';
+  } catch (e) {
+    if (current === m[0]) $('what').textContent = 'Details unavailable: ' + explain(e);
+  }
+}
+$('shot').onerror = () => {
+  if (current !== null) emptyState('Screenshot unavailable', 'This image could not be loaded. It may have been deleted.');
+};
+
+function updateView() {
+  const m = moments[index], n = moments.length;
+  $('when').textContent = m ? full(m[1]) : '';
+  $('ago').textContent = m ? ago(m[1]) : '';
+  $('first').textContent = n ? short(moments[0][1]) : '';
+  $('last').textContent = n ? short(moments[n - 1][1]) : '';
+  const breaks = layout.gaps.length;
+  $('count').textContent = n ? `${index + 1} of ${n}` + (breaks ? ` · ${breaks} break${breaks > 1 ? 's' : ''}` : '') : '';
+  $('toStart').disabled = $('prev').disabled = !n || index <= 0;
+  $('toEnd').disabled = $('next').disabled = !n || index >= n - 1;
+  $('play').disabled = n < 2;
+  const t = $('track');
+  t.setAttribute('aria-valuemax', Math.max(1, n));
+  t.setAttribute('aria-valuenow', index + 1);
+  t.setAttribute('aria-valuetext', m ? full(m[1]) : 'No moments');
+  filmstrip();
+  draw();
+}
+
+/* ---------- filmstrip ---------- */
+function thumb(id, ts) {
+  const b = document.createElement('button'), img = new Image(), label = document.createElement('span');
+  b.type = 'button'; b.className = 'thumb';
+  img.alt = ''; img.loading = 'lazy'; img.src = src(id);
+  b.title = full(ts);
+  b.onclick = () => { stop(); show(moments.findIndex(m => m[0] === id)); };
+  b.append(img, label);
+  return b;
+}
+
+function filmstrip() {
+  const film = $('film'), n = moments.length;
+  const fit = Math.max(3, Math.floor(film.clientWidth / (innerWidth <= 640 ? 120 : 165)));
+  const start = Math.max(0, Math.min(index - Math.floor(fit / 2), n - fit));
+  const nodes = [];
+  for (let i = start; i < Math.min(n, start + fit); i++) {
+    const [id, ts] = moments[i];
+    if (i > start && ts - moments[i - 1][1] > GAP) {
+      const gap = document.createElement('div'); gap.className = 'gap';
+      gap.textContent = '⋯ ' + span(ts - moments[i - 1][1]);
+      gap.title = 'Nothing recorded';
+      nodes.push(gap);
+    }
+    if (!thumbs.has(id)) thumbs.set(id, thumb(id, ts));
+    const b = thumbs.get(id);
+    b.lastChild.textContent = ago(ts);
+    b.setAttribute('aria-current', i === index);
+    nodes.push(b);
+  }
+  film.replaceChildren(...nodes);
+  for (const id of thumbs.keys()) {
+    if (thumbs.size <= 60) break;
+    if (!nodes.includes(thumbs.get(id))) thumbs.delete(id);
+  }
+}
+
+/* ---------- activity track: one tick per moment, hatched blocks for breaks ---------- */
+function relayout() {
+  const W = $('track').clientWidth, n = moments.length, pad = 6;
+  const breaks = [];
+  for (let i = 1; i < n; i++) if (moments[i][1] - moments[i - 1][1] > GAP) breaks.push(i);
+  const gapW = breaks.length ? Math.min(46, (W - 2 * pad) * .45 / breaks.length) : 0;
+  const slot = n ? (W - 2 * pad - gapW * breaks.length) / n : 0;
+  const xs = new Array(n), gaps = [];
+  for (let i = 0, g = 0; i < n; i++) {
+    if (breaks[g] === i) {
+      gaps.push({x: pad + g * gapW + i * slot, w: gapW, i, dur: moments[i][1] - moments[i - 1][1]});
+      g++;
+    }
+    xs[i] = pad + g * gapW + (i + .5) * slot;
+  }
+  layout = {xs, gaps, slot};
+}
+
+function draw() {
+  const c = $('track'), W = c.clientWidth, H = c.clientHeight, r = devicePixelRatio || 1;
+  if (c.width !== Math.round(W * r) || c.height !== Math.round(H * r)) { c.width = Math.round(W * r); c.height = Math.round(H * r); }
+  const g = c.getContext('2d');
+  g.setTransform(r, 0, 0, r, 0, 0);
+  g.fillStyle = '#171a22'; g.fillRect(0, 0, W, H);
+  const {xs, gaps, slot} = layout;
+  g.font = '10px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (const gap of gaps) {
+    g.fillStyle = '#0d0f14'; g.fillRect(gap.x + 1, 0, Math.max(1, gap.w - 2), H);
+    const label = span(gap.dur);
+    if (g.measureText(label).width < gap.w - 4) { g.fillStyle = '#8b93a7'; g.fillText(label, gap.x + gap.w / 2, H / 2); }
+  }
+  const w = Math.max(1, Math.min(8, slot - 2));
+  let lastPixel = -1;
+  g.fillStyle = '#4a5a94';
+  for (let i = 0; i < xs.length; i++) {
+    const px = Math.round(xs[i]);
+    if (px === lastPixel) continue;
+    lastPixel = px;
+    g.fillRect(xs[i] - w / 2, 12, w, H - 24);
+  }
+  if (hits.size) {
+    g.fillStyle = '#ffc857';
+    for (let i = 0; i < xs.length; i++) if (hits.has(moments[i][0])) g.fillRect(xs[i] - Math.max(w, 3) / 2, 6, Math.max(w, 3), H - 12);
+  }
+  if (xs.length) {
+    const x = xs[index];
+    g.fillStyle = '#e8eaf0'; g.fillRect(x - 1.5, 2, 3, H - 4);
+    g.beginPath(); g.arc(x, 6, 5, 0, 7); g.fill();
+  }
+}
+
+function nearest(x) {
+  const xs = layout.xs;
+  let lo = 0, hi = xs.length - 1;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (xs[mid] < x) lo = mid + 1; else hi = mid; }
+  return lo > 0 && x - xs[lo - 1] < xs[lo] - x ? lo - 1 : lo;
+}
+
+let dragging = false;
+function point(e) {
+  if (!moments.length) return;
+  const x = e.clientX - $('track').getBoundingClientRect().left, i = nearest(x);
+  const gap = layout.gaps.find(g => x >= g.x && x < g.x + g.w);
+  $('tip').textContent = gap && !dragging ? `Nothing recorded for ${span(gap.dur)}` : `${full(moments[i][1])} · ${ago(moments[i][1])}`;
+  $('tip').hidden = false;
+  const half = $('tip').offsetWidth / 2;
+  $('tip').style.left = Math.min(Math.max(x, half), $('track').clientWidth - half) + 'px';
+  if (dragging && i !== index) show(i);
+}
+$('track').onpointerdown = e => {
+  if (!moments.length) return;
+  stop(); dragging = true; $('track').setPointerCapture(e.pointerId);
+  show(nearest(e.clientX - $('track').getBoundingClientRect().left)); point(e);
+};
+$('track').onpointermove = point;
+$('track').onpointerup = $('track').onpointercancel = () => dragging = false;
+$('track').onpointerleave = () => $('tip').hidden = true;
+new ResizeObserver(() => { relayout(); updateView(); }).observe($('track'));
+
+/* ---------- playback ---------- */
+function stop() {
+  clearInterval(playing); playing = null; $('play').textContent = '▶ Play';
+}
+function tick() {
+  if (!$('shot').hidden && !$('shot').complete) return;   // let the frame arrive first
+  if (index >= moments.length - 1) return stop();
+  show(index + 1);
+}
+function play() {
+  if (playing) return stop();
+  if (moments.length < 2) return;
+  if (index >= moments.length - 1) show(0);
+  playing = setInterval(tick, Number($('speed').value));
+  $('play').textContent = '❚❚ Stop';
+}
+function step(delta) { stop(); show(index + delta); }
+function jumpBreak(direction) {
+  const starts = layout.gaps.map(g => g.i);
+  const target = direction > 0 ? starts.find(i => i > index) : starts.filter(i => i < index).pop();
+  step((target ?? (direction > 0 ? moments.length - 1 : 0)) - index);
+}
+$('play').onclick = play;
+$('speed').onchange = () => { if (playing) { stop(); play(); } };
+$('prev').onclick = () => step(-1);
+$('next').onclick = () => step(1);
+$('toStart').onclick = () => step(-moments.length);
+$('toEnd').onclick = () => step(moments.length);
+
+/* ---------- state ---------- */
+let refreshSeq = 0;
 async function refresh() {
+  const seq = ++refreshSeq;
   try {
     const state = await api('/api/state');
-    const atEnd = Number($('slider').value) >= moments.length - 1;
-    moments = state.moments; $('slider').max = Math.max(0, moments.length - 1);
-    $('pause').textContent = state.paused ? 'Resume recording' : 'Pause';
-    $('status').textContent = state.error || (state.paused ? 'Paused' : 'Recording');
-    if (!moments.length) { current = null; $('shot').hidden = true; $('empty').hidden = false; $('when').textContent = $('what').textContent = ''; }
-    else if (atEnd || current === null) show(moments.length - 1);
-    else $('slider').value = Math.max(0, moments.findIndex(m => m[0] === current));
-  } catch (e) { $('status').textContent = 'Disconnected: ' + e.message; }
+    if (seq !== refreshSeq) return;
+    const follow = current === null || (!playing && !dragging && index >= moments.length - 1);
+    moments = state.moments; loaded = true; paused = state.paused;
+    $('pause').textContent = paused ? 'Resume recording' : 'Pause';
+    $('pause').disabled = $('forget').disabled = false;
+    $('status').textContent = paused ? 'Paused' : 'Recording';
+    $('status').className = paused ? 'paused' : 'rec';
+    banner(state.error || '');
+    const ids = new Set(moments.map(m => m[0]));
+    for (const id of thumbs.keys()) if (!ids.has(id)) thumbs.delete(id);
+    relayout();
+    if (!moments.length) {
+      stop(); current = meta = null; index = 0;
+      $('shot').removeAttribute('src'); $('what').textContent = ''; $('resume').disabled = true;
+      emptyState('No moments yet', paused
+        ? 'Recording is paused. Press "Resume recording" to start building your timeline.'
+        : 'Leave Rewind running for a minute. New moments appear here on their own.');
+      updateView();
+    } else if (follow || !ids.has(current)) {
+      show(follow ? moments.length - 1 : index);
+    } else {
+      index = moments.findIndex(m => m[0] === current);
+      updateView();
+    }
+  } catch (e) {
+    if (seq !== refreshSeq) return;
+    stop();
+    $('status').textContent = 'Disconnected'; $('status').className = '';
+    $('pause').disabled = $('forget').disabled = true;
+    banner(explain(e) + ' Retrying every 5 seconds.', true);
+    if (!loaded) emptyState('Could not load your timeline', explain(e));
+  }
 }
 
-let timer;
+/* ---------- search ---------- */
+let timer, firstHit = null;
 function search() {
   clearTimeout(timer);
   timer = setTimeout(async () => {
-    const q = $('q').value.trim(); $('results').replaceChildren();
+    const q = $('q').value.trim(), visual = $('visual').checked;
+    $('results').replaceChildren(); hits = new Set(); firstHit = null; draw();
+    $('search').hidden = !q;
     if (!q) return;
+    $('searchInfo').textContent = 'Searching…';
+    const stale = () => q !== $('q').value.trim() || visual !== $('visual').checked;
     try {
-      const hits = await api(`/api/search?q=${encodeURIComponent(q)}${$('visual').checked ? '&visual=1' : ''}`);
-      if (q !== $('q').value.trim()) return;
-      if (!hits.length) $('results').textContent = 'Nothing found.';
-      for (const [id, ts] of hits) {
-        const img = new Image(); img.src = src(id); img.loading = 'lazy';
-        img.title = new Date(ts * 1000).toLocaleString();
-        img.onclick = () => show(moments.findIndex(m => m[0] === id));
-        $('results').append(img);
+      const found = await api(`/api/search?q=${encodeURIComponent(q)}${$('visual').checked ? '&visual=1' : ''}`);
+      if (stale()) return;
+      $('searchInfo').textContent = found.length
+        ? `${found.length} result${found.length > 1 ? 's' : ''}, highlighted on the timeline`
+        : visual ? 'Nothing found. Try describing it differently.' : 'Nothing found. Try fewer words, or tick "Describe it".';
+      hits = new Set(found.map(h => h[0]));
+      for (const [id, ts] of found) {
+        const b = thumb(id, ts);
+        b.lastChild.textContent = ago(ts);
+        $('results').append(b);
       }
-    } catch (e) { $('results').textContent = e.message; }
+      firstHit = found.length ? found[0][0] : null;
+      draw();
+    } catch (e) {
+      if (!stale()) $('searchInfo').textContent = 'Search failed: ' + explain(e);
+    }
   }, 300);
 }
 $('q').oninput = $('visual').onchange = search;
-$('slider').oninput = e => show(Number(e.target.value));
-$('pause').onclick = async () => { await api('/api/pause', {}); refresh(); };
+$('q').onkeydown = e => {
+  if (e.key === 'Enter' && firstHit !== null) { stop(); show(moments.findIndex(m => m[0] === firstHit)); $('q').blur(); }
+  if (e.key === 'Escape') { e.preventDefault(); $('q').value = ''; search(); $('q').blur(); }
+};
+
+$('pause').onclick = async () => {
+  try { await api('/api/pause', {}); refresh(); } catch (e) { toast(explain(e)); }
+};
 $('forget').onchange = async e => {
-  const minutes = e.target.value; e.target.value = '';
-  if (minutes && confirm('Permanently delete these moments?')) {
-    await api('/api/forget', {minutes: Number(minutes)});
-    current = null; moments = []; $('results').replaceChildren(); refresh();
+  const minutes = e.target.value, label = e.target.selectedOptions[0].textContent;
+  e.target.value = '';
+  if (minutes && confirm(`Permanently delete these moments (${label.toLowerCase()})?`)) {
+    stop();
+    try {
+      const res = await api('/api/forget', {minutes: Number(minutes)});
+      current = meta = null; moments = []; thumbs.clear(); $('results').replaceChildren();
+      $('shot').removeAttribute('src'); $('q').value = ''; search();
+      toast(`Deleted ${res.deleted} moment${res.deleted === 1 ? '' : 's'}.`);
+      refresh();
+    } catch (err) { toast(explain(err)); }
   }
 };
 
+/* ---------- resume ---------- */
 function list(title, items, link) {
   if (!items.length) return;
   const h = document.createElement('h4'), ul = document.createElement('ul'); h.textContent = title;
@@ -129,26 +483,56 @@ function list(title, items, link) {
   $('plan').append(h, ul);
 }
 let planned = null;
-$('resume').onclick = () => {
-  if (!meta || current === null) return;
+function openResume() {
+  if (!meta || current === null || $('dlg').open) return;
+  stop();
   planned = {id: current, ...meta.resume}; $('plan').replaceChildren();
   list('Browser tabs', planned.urls, true); list('Files', planned.files); list('Folders', planned.folders);
-  if (!$('plan').children.length) $('plan').textContent = 'Nothing reopenable was recorded for this moment.';
+  const nothing = !$('plan').children.length;
+  if (nothing) $('plan').textContent = 'Nothing reopenable was recorded for this moment.';
+  $('go').hidden = nothing; $('go').disabled = false;
+  $('close').textContent = nothing ? 'Close' : 'Cancel';
   $('dlg').showModal();
-};
+}
+$('resume').onclick = openResume;
 $('close').onclick = () => $('dlg').close();
 $('go').onclick = async () => {
-  const blocked = planned.urls.filter(u => !window.open(u, '_blank'));
-  const res = await api('/api/resume', {id: planned.id});
-  $('plan').textContent = `Opened ${res.opened.length} files and folders.` +
-    (blocked.length ? ` Your browser blocked ${blocked.length} tabs: allow pop-ups for this page, or click the links above.` : '');
+  $('go').disabled = true;
+  const blocked = planned.urls.filter(u => { const w = window.open('', '_blank'); if (w) { w.opener = null; w.location = u; } return !w; });
+  try {
+    const res = await api('/api/resume', {id: planned.id});
+    $('plan').textContent = `Opened ${res.opened.length} files and folders.` +
+      (blocked.length ? ` Your browser blocked ${blocked.length} tabs: allow pop-ups for this page, or click the links below.` : '');
+  } catch (e) {
+    $('plan').textContent = 'Could not reopen files and folders: ' + explain(e);
+  }
+  $('go').hidden = true; $('close').textContent = 'Close';
   if (blocked.length) list('Blocked tabs', blocked, true);
 };
+
+/* ---------- keyboard ---------- */
+$('helpBtn').onclick = () => $('help').showModal();
 document.addEventListener('keydown', e => {
-  if (e.target.tagName === 'INPUT' || $('dlg').open) return;
-  if (e.key === 'ArrowLeft') show(Number($('slider').value) - 1);
-  if (e.key === 'ArrowRight') show(Number($('slider').value) + 1);
+  const tag = e.target.tagName;
+  if (e.ctrlKey || e.metaKey || e.altKey || tag === 'INPUT' || tag === 'SELECT' || $('dlg').open || $('help').open) return;
+  if (e.key === ' ' && (tag === 'BUTTON' || tag === 'A')) return;   // Space presses the focused control
+  const keys = {
+    ArrowLeft: () => step(e.shiftKey ? -10 : -1),
+    ArrowRight: () => step(e.shiftKey ? 10 : 1),
+    Home: () => step(-moments.length),
+    End: () => step(moments.length),
+    ' ': play,
+    '[': () => jumpBreak(-1),
+    ']': () => jumpBreak(1),
+    '/': () => $('q').focus(),
+    '?': () => $('help').showModal(),
+    r: openResume, R: openResume,
+    Escape: () => { stop(); $('q').value = ''; search(); },
+  };
+  if (keys[e.key]) { e.preventDefault(); keys[e.key](); }
 });
+
+updateView();
 refresh(); setInterval(refresh, 5000);
 </script>
 </body>
