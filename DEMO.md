@@ -1,8 +1,7 @@
 # Rewind: 90-second live demo
 
-**Status: nothing here has been rehearsed.** The app has not been run yet and
-Linux is untested. Everything below comes from reading the code. Run it once end
-to end before showing it, and change whatever does not match.
+**Status: not yet rehearsed as a 90-second talk.** The demo and seven searches
+work on Windows; Linux is untested. Run it once end to end before showing it.
 
 ## Before you start (not part of the 90 seconds)
 
@@ -88,7 +87,7 @@ cannot do it".
 
 ## Honest limitations
 
-- Not run or tested yet. Linux code has never run on a real Linux machine.
+- Only tried briefly on Windows. Linux code has never run on a real Linux machine.
 - Resume does not restore window layout, scroll position, unsaved work or app
   state. Files are found only if their path was on the program's command line.
   Scripts and HTML files are not reopened. Folders mean File Explorer windows on
