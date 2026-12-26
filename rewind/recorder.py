@@ -8,6 +8,7 @@ from urllib.parse import unquote_plus, urlsplit, urlunsplit
 from . import capture, config, desktop, ocr, visual
 
 NO_WINDOW = "Recording skipped: the focused window cannot be identified."
+NO_LIST = "Recording skipped: the visible windows cannot be listed."
 BROWSERS = ("chrome", "chromium", "msedge", "firefox", "brave", "opera", "vivaldi",
             "safari", "arc")
 # The timeline's page title, alone or followed by a browser's suffix.
@@ -56,14 +57,30 @@ class Recorder:
         except ValueError:
             return False
 
+    def _shows_excluded(self) -> bool:
+        """The whole monitor is grabbed, so every window on it has to be allowed."""
+        try:
+            windows = desktop.visible_windows()
+        except Exception:
+            self.error = NO_LIST
+            return True
+        if self.error == NO_LIST:
+            self.error = ""
+        # None: this desktop can only report the focused window.
+        return any(OWN_TITLE.match(w["title"])
+                   or config.excluded(self.cfg, w["title"], w["app"])
+                   for w in windows or [])
+
     def _blocked(self, window) -> bool:
-        if self.paused or self.private_tab:
+        if self.paused or self.private_tab or window.get("empty"):
             return True
         title, app = window["title"], window["app"]
         if not title and not app:
             self.error = NO_WINDOW  # exclusions cannot be checked, so do not record
             return True
         if OWN_TITLE.match(title) or config.excluded(self.cfg, title, app):
+            return True
+        if self._shows_excluded():
             return True
         # A tab stays "active" after leaving the browser, so only look for the
         # timeline there while a browser (or an unnamed app) has focus.
@@ -132,10 +149,13 @@ class Recorder:
     def run(self):
         last_prune = 0
         while not self._stop.is_set():
+            if time.time() - last_prune > 600:
+                last_prune = time.time()  # first, so a failure is not retried at once
+                try:
+                    self.store.delete(until=last_prune - self.cfg["retention_days"] * 86400)
+                except Exception as exc:  # recording must go on
+                    self.error = f"Old moments were not deleted: {exc}"
             try:
-                if time.time() - last_prune > 600:
-                    self.store.delete(until=time.time() - self.cfg["retention_days"] * 86400)
-                    last_prune = time.time()
                 self.step()
             except Exception as exc:
                 self.error = f"{type(exc).__name__}: {exc}"

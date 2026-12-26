@@ -8,17 +8,57 @@ from .common import RUNS_ON_WINDOWS, SAFE_SUFFIXES, process_info
 
 user32 = ctypes.windll.user32
 user32.GetForegroundWindow.restype = wintypes.HWND
+dwmapi = ctypes.windll.dwmapi
+ENUM_PROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+DWMWA_CLOAKED = 14
 
 
-def active_window():
-    """Return {'title', 'app', 'files'} for the focused window."""
-    hwnd = user32.GetForegroundWindow()
+def _describe(hwnd):
+    """Return (title, process id) of a window."""
     buf = ctypes.create_unicode_buffer(512)
     user32.GetWindowTextW(hwnd, buf, 512)
     pid = wintypes.DWORD()
     user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-    app, files = process_info(pid.value)
-    return {"title": buf.value, "app": app, "files": files}
+    return buf.value, pid.value
+
+
+def active_window():
+    """Return {'title', 'app', 'files'} for the focused window."""
+    title, pid = _describe(user32.GetForegroundWindow())
+    app, files = process_info(pid)
+    return {"title": title, "app": app, "files": files}
+
+
+def _on_screen(hwnd) -> bool:
+    if not user32.IsWindowVisible(hwnd) or user32.IsIconic(hwnd):
+        return False
+    # Cloaked: on another virtual desktop, or a suspended store app.
+    cloaked = wintypes.DWORD()
+    dwmapi.DwmGetWindowAttribute(wintypes.HWND(hwnd), DWMWA_CLOAKED,
+                                 ctypes.byref(cloaked), ctypes.sizeof(cloaked))
+    return not cloaked.value
+
+
+def visible_windows():
+    """Return [{'title', 'app'}] for every window that is shown.
+
+    Windows covered by other windows are included: better to skip too much.
+    """
+    handles = []
+
+    def collect(hwnd, _):
+        handles.append(hwnd)
+        return True
+
+    if not user32.EnumWindows(ENUM_PROC(collect), 0):
+        raise OSError("EnumWindows failed")
+    apps, windows = {}, []
+    for hwnd in filter(_on_screen, handles):
+        title, pid = _describe(hwnd)
+        if pid not in apps:
+            apps[pid] = process_info(pid)[0]
+        windows.append({"title": title, "app": apps[pid]})
+    return windows
 
 
 def open_items():

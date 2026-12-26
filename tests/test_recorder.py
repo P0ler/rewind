@@ -21,6 +21,7 @@ class Fake:
         self.idle = 0
         self.window = dict(EDITOR)
         self.image = frame()
+        self.others = []  # visible windows besides the focused one
         self.grabs = 0
 
     def grab(self):
@@ -33,6 +34,7 @@ def fake(monkeypatch):
     fake = Fake()
     monkeypatch.setattr(desktop, "idle_seconds", lambda: fake.idle)
     monkeypatch.setattr(desktop, "active_window", lambda: fake.window)
+    monkeypatch.setattr(desktop, "visible_windows", lambda: [fake.window, *fake.others])
     monkeypatch.setattr(desktop, "open_items", lambda: {"folders": ["docs"]})
     monkeypatch.setattr(capture, "grab", fake.grab)
     monkeypatch.setattr(ocr, "read_text", lambda image: "screen words")
@@ -76,6 +78,81 @@ def test_excluded_window_is_never_grabbed(rec, fake, store, window):
     fake.window = window
     assert rec.step() is None
     assert fake.grabs == 0 and store.timeline() == []
+
+
+VAULT = {"title": "Bitwarden - Vault", "app": "bitwarden"}
+
+
+@pytest.mark.parametrize("other", [
+    VAULT,
+    {"title": "Unlock", "app": "org.keepassxc.KeePassXC keepassxc"},
+    {"title": "Rewind - Google Chrome", "app": "chrome"},
+])
+def test_excluded_visible_window_is_never_grabbed(rec, fake, store, other):
+    fake.others = [other]
+    assert rec.step() is None
+    assert fake.grabs == 0 and store.timeline() == []
+    fake.others = [{"title": "Terminal", "app": "kitty"}]
+    assert rec.step() is not None
+
+
+@pytest.mark.parametrize("stage", ["grab", "ocr"])
+def test_excluded_window_appearing_later_discards_frame(rec, fake, store, monkeypatch, stage):
+    def appear(*args):
+        fake.others = [VAULT]
+        return fake.image if stage == "grab" else "screen words"
+
+    monkeypatch.setattr(*((capture, "grab") if stage == "grab" else (ocr, "read_text")), appear)
+    assert rec.step() is None
+    assert store.timeline() == []
+
+
+def test_failed_window_list_skips_with_error(rec, fake, monkeypatch):
+    def broken():
+        raise ValueError("no answer")
+
+    monkeypatch.setattr(desktop, "visible_windows", broken)
+    assert rec.step() is None
+    assert fake.grabs == 0 and rec.error == recorder.NO_LIST
+    monkeypatch.setattr(desktop, "visible_windows", lambda: [])
+    assert rec.step() is not None
+    assert rec.error == ""
+
+
+def test_desktop_without_window_list_checks_focused_only(rec, monkeypatch):
+    monkeypatch.setattr(desktop, "visible_windows", lambda: None)
+    assert rec.step() is not None
+
+
+def test_empty_workspace_is_a_quiet_skip(rec, fake):
+    fake.window = {"title": "", "app": "", "files": [], "empty": True}
+    assert rec.step() is None
+    assert fake.grabs == 0 and rec.error == ""
+
+
+def test_failed_retention_does_not_stop_recording(rec, store, monkeypatch):
+    deletes = []
+
+    def delete(**kwargs):
+        deletes.append(kwargs)
+        raise OSError("file is locked")
+
+    class TwoRounds:
+        rounds = 0
+
+        def is_set(self):
+            return self.rounds == 2
+
+        def wait(self, seconds):
+            self.rounds += 1
+
+    steps = []
+    monkeypatch.setattr(store, "delete", delete)
+    monkeypatch.setattr(rec, "step", lambda: steps.append(1))
+    rec._stop = TwoRounds()
+    rec.run()
+    assert len(steps) == 2 and len(deletes) == 1
+    assert "file is locked" in rec.error
 
 
 def test_custom_exclusion(rec, fake):

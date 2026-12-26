@@ -2,6 +2,6 @@
 import sys
 
 if sys.platform == "win32":
-    from .windows import active_window, open_items, open_path, idle_seconds
+    from .windows import active_window, visible_windows, open_items, open_path, idle_seconds
 else:
-    from .linux import active_window, open_items, open_path, idle_seconds
+    from .linux import active_window, visible_windows, open_items, open_path, idle_seconds

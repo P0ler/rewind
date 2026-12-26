@@ -1,5 +1,6 @@
 """Linux backend: Hyprland, Sway, KDE (kdotool) or X11 (xdotool)."""
 import json
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -28,11 +29,16 @@ def _focused(node):
 
 
 def _window():
+    """Return (title, pid) of the focused window, or None on an empty workspace."""
     out = _run("hyprctl", "activewindow", "-j")
     if out.startswith("{"):
         data = json.loads(out)
+        if not data:
+            return None
         return data.get("title", ""), int(data.get("pid", 0))
     out = _run("niri", "msg", "--json", "focused-window")
+    if out == "null":
+        return None
     if out.startswith("{"):
         data = json.loads(out)
         return data.get("title") or "", int(data.get("pid") or 0)
@@ -51,9 +57,67 @@ def _window():
 
 
 def active_window():
-    title, pid = _window()
+    window = _window()
+    if window is None:  # nothing to check, and nothing wrong either
+        return {"title": "", "app": "", "files": [], "empty": True}
+    title, pid = window
     app, files = process_info(pid) if pid > 0 else ("", [])
     return {"title": title, "app": app, "files": files}
+
+
+def _query(*cmd):
+    """JSON from a compositor that is running; raises if it gives no answer."""
+    return json.loads(_run(*cmd))
+
+
+def _hyprland():
+    shown = set()
+    for monitor in _query("hyprctl", "monitors", "-j"):
+        shown.add(monitor["activeWorkspace"]["id"])
+        shown.add((monitor.get("specialWorkspace") or {}).get("id") or None)
+    return [(c.get("title"), c.get("class"), c.get("pid"))
+            for c in _query("hyprctl", "clients", "-j")
+            if c.get("mapped", True) and not c.get("hidden")
+            and (c.get("pinned") or c["workspace"]["id"] in shown)]
+
+
+def _niri():
+    shown = {w["id"] for w in _query("niri", "msg", "--json", "workspaces") if w["is_active"]}
+    # niri does not say which columns are scrolled off screen, so all of them count.
+    return [(w.get("title"), w.get("app_id"), w.get("pid"))
+            for w in _query("niri", "msg", "--json", "windows")
+            if w.get("workspace_id") in shown]
+
+
+def _sway():
+    found, nodes = [], [_query("swaymsg", "-t", "get_tree")]
+    while nodes:
+        node = nodes.pop()
+        nodes += node.get("nodes", []) + node.get("floating_nodes", [])
+        if node.get("visible") and node.get("pid"):
+            app = node.get("app_id") or (node.get("window_properties") or {}).get("class")
+            found.append((node.get("name"), app, node["pid"]))
+    return found
+
+
+def visible_windows():
+    """Return [{'title', 'app'}] for every window on screen.
+
+    None means this desktop cannot list them (KDE, X11). An exception means a
+    desktop that can list them failed to, so the screen must not be recorded.
+    """
+    for variable, listing in (("HYPRLAND_INSTANCE_SIGNATURE", _hyprland),
+                              ("NIRI_SOCKET", _niri), ("SWAYSOCK", _sway)):
+        if os.environ.get(variable):
+            break
+    else:
+        return None
+    windows = []
+    for title, app, pid in listing():
+        # Exclusions may name the window class or the program, so keep both.
+        process = process_info(pid)[0] if pid and pid > 0 else ""
+        windows.append({"title": title or "", "app": " ".join(filter(None, (app, process)))})
+    return windows
 
 
 def open_items():
