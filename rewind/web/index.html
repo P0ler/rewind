@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rewind</title>
+<style>
+:root{--bg:#0d0f14;--panel:#171a22;--line:#2a2f3d;--text:#e8eaf0;--mute:#8b93a7;--accent:#7c9cff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,sans-serif;height:100vh;display:flex;flex-direction:column}
+header,footer{padding:12px 20px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+header b{font-size:18px;margin-right:8px}
+input[type=search]{flex:1;min-width:200px}
+input,button,select{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 12px;font:inherit}
+button{cursor:pointer}button:hover{border-color:var(--accent)}
+.primary{background:var(--accent);color:#08102a;border-color:var(--accent);font-weight:600}
+#results{display:flex;gap:8px;overflow-x:auto;padding:0 20px}
+#results img{height:90px;border-radius:6px;border:1px solid var(--line);cursor:pointer}
+main{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:8px 20px}
+#shot{max-width:100%;max-height:100%;border-radius:10px;border:1px solid var(--line)}
+#empty{color:var(--mute);text-align:center}
+footer{flex-direction:column;align-items:stretch;border-top:1px solid var(--line)}
+#slider{width:100%;accent-color:var(--accent)}
+.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+#when{font-weight:600}#what{color:var(--mute);flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:12px;max-width:640px;width:90%}
+dialog ul{word-break:break-all;max-height:40vh;overflow:auto}
+a{color:var(--accent)}
+</style>
+</head>
+<body>
+<header>
+  <b>⏪ Rewind</b>
+  <input type="search" id="q" placeholder="Search anything you saw…">
+  <label><input type="checkbox" id="visual"> Describe it</label>
+  <button id="pause">Pause</button>
+  <select id="forget">
+    <option value="">Forget…</option><option value="5">Last 5 minutes</option>
+    <option value="60">Last hour</option><option value="1440">Last day</option>
+    <option value="10000000">Everything</option>
+  </select>
+</header>
+<div id="results"></div>
+<main><img id="shot" alt="Screen at the selected time" hidden><div id="empty">No moments yet. Leave Rewind running for a minute.</div></main>
+<footer>
+  <input type="range" id="slider" min="0" max="0" value="0" aria-label="Timeline">
+  <div class="row"><span id="when"></span><span id="what"></span><span id="status"></span>
+    <button class="primary" id="resume">Resume from here</button></div>
+</footer>
+<dialog id="dlg"><h3>Go back to this moment</h3><div id="plan"></div>
+  <div class="row"><button class="primary" id="go">Open these</button><button id="close">Cancel</button></div></dialog>
+<script>
+const token = new URLSearchParams(location.search).get('token') || sessionStorage.token || '';
+sessionStorage.token = token; history.replaceState(null, '', '/');
+const $ = id => document.getElementById(id);
+let moments = [], current = null, meta = null;
+
+async function api(path, body) {
+  const res = await fetch(path, {method: body ? 'POST' : 'GET',
+    headers: {'X-Token': token}, body: body && JSON.stringify(body)});
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error);
+  return data;
+}
+const src = id => `/api/image?id=${id}&token=${encodeURIComponent(token)}`;
+
+async function show(index) {
+  const m = moments[index]; if (!m) return;
+  current = m[0]; $('slider').value = index;
+  $('shot').src = src(m[0]); $('shot').hidden = false; $('empty').hidden = true;
+  $('when').textContent = new Date(m[1] * 1000).toLocaleString();
+  const data = await api('/api/moment?id=' + m[0]);
+  if (current !== m[0]) return;
+  meta = data; $('what').textContent = [data.app, data.title].filter(Boolean).join(' · ');
+}
+
+async function refresh() {
+  try {
+    const state = await api('/api/state');
+    const atEnd = Number($('slider').value) >= moments.length - 1;
+    moments = state.moments; $('slider').max = Math.max(0, moments.length - 1);
+    $('pause').textContent = state.paused ? 'Resume recording' : 'Pause';
+    $('status').textContent = state.error || (state.paused ? 'Paused' : 'Recording');
+    if (!moments.length) { current = null; $('shot').hidden = true; $('empty').hidden = false; $('when').textContent = $('what').textContent = ''; }
+    else if (atEnd || current === null) show(moments.length - 1);
+    else $('slider').value = Math.max(0, moments.findIndex(m => m[0] === current));
+  } catch (e) { $('status').textContent = 'Disconnected: ' + e.message; }
+}
+
+let timer;
+function search() {
+  clearTimeout(timer);
+  timer = setTimeout(async () => {
+    const q = $('q').value.trim(); $('results').replaceChildren();
+    if (!q) return;
+    try {
+      const hits = await api(`/api/search?q=${encodeURIComponent(q)}${$('visual').checked ? '&visual=1' : ''}`);
+      if (q !== $('q').value.trim()) return;
+      if (!hits.length) $('results').textContent = 'Nothing found.';
+      for (const [id, ts] of hits) {
+        const img = new Image(); img.src = src(id); img.loading = 'lazy';
+        img.title = new Date(ts * 1000).toLocaleString();
+        img.onclick = () => show(moments.findIndex(m => m[0] === id));
+        $('results').append(img);
+      }
+    } catch (e) { $('results').textContent = e.message; }
+  }, 300);
+}
+$('q').oninput = $('visual').onchange = search;
+$('slider').oninput = e => show(Number(e.target.value));
+$('pause').onclick = async () => { await api('/api/pause', {}); refresh(); };
+$('forget').onchange = async e => {
+  const minutes = e.target.value; e.target.value = '';
+  if (minutes && confirm('Permanently delete these moments?')) {
+    await api('/api/forget', {minutes: Number(minutes)});
+    current = null; moments = []; $('results').replaceChildren(); refresh();
+  }
+};
+
+function list(title, items, link) {
+  if (!items.length) return;
+  const h = document.createElement('h4'), ul = document.createElement('ul'); h.textContent = title;
+  for (const item of items) {
+    const li = document.createElement('li');
+    if (link) { const a = document.createElement('a'); a.href = item; a.textContent = item; a.target = '_blank'; a.rel = 'noreferrer'; li.append(a); }
+    else li.textContent = item;
+    ul.append(li);
+  }
+  $('plan').append(h, ul);
+}
+let planned = null;
+$('resume').onclick = () => {
+  if (!meta || current === null) return;
+  planned = {id: current, ...meta.resume}; $('plan').replaceChildren();
+  list('Browser tabs', planned.urls, true); list('Files', planned.files); list('Folders', planned.folders);
+  if (!$('plan').children.length) $('plan').textContent = 'Nothing reopenable was recorded for this moment.';
+  $('dlg').showModal();
+};
+$('close').onclick = () => $('dlg').close();
+$('go').onclick = async () => {
+  const blocked = planned.urls.filter(u => !window.open(u, '_blank'));
+  const res = await api('/api/resume', {id: planned.id});
+  $('plan').textContent = `Opened ${res.opened.length} files and folders.` +
+    (blocked.length ? ` Your browser blocked ${blocked.length} tabs: allow pop-ups for this page, or click the links above.` : '');
+  if (blocked.length) list('Blocked tabs', blocked, true);
+};
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' || $('dlg').open) return;
+  if (e.key === 'ArrowLeft') show(Number($('slider').value) - 1);
+  if (e.key === 'ArrowRight') show(Number($('slider').value) + 1);
+});
+refresh(); setInterval(refresh, 5000);
+</script>
+</body>
+</html>
