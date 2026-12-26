@@ -7,7 +7,7 @@ DEFAULTS = {
     "interval": 4,
     "retention_days": 7,
     "exclude": ["keepass", "bitwarden", "1password", "password",
-                "private browsing", "incognito", "inprivate", "bank"],
+                "private browsing", "incognito", "inprivate", "(private)", "bank"],
     "port": 8737,
 }
 

@@ -142,14 +142,12 @@ def test_only_fresh_tabs_are_saved(rec, store, age, kept):
     assert store.meta(moment)["tabs"] == (rec.tabs["urls"] if kept else [])
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: excluded background tabs are stored in metadata")
 def test_excluded_background_tab_is_not_saved(rec, store):
     rec.tabs = tabs(("Docs", True), ("My Bank - Accounts", False))
     moment = rec.step()
     assert "My Bank - Accounts" not in [t["title"] for t in store.meta(moment)["tabs"]]
 
 
-@pytest.mark.xfail(strict=True, reason="BUG: a frame whose save failed is never retried")
 def test_frame_is_retried_after_ocr_failure(rec, monkeypatch):
     def broken(image):
         raise RuntimeError("ocr failed")
@@ -159,6 +157,89 @@ def test_frame_is_retried_after_ocr_failure(rec, monkeypatch):
         rec.step()
     monkeypatch.setattr(ocr, "read_text", lambda image: "screen words")
     assert rec.step() is not None
+
+
+@pytest.mark.parametrize("change", ["pause", "private", "window", "delete"])
+def test_change_during_ocr_discards_frame(rec, fake, store, monkeypatch, change):
+    def read_text(image):
+        if change == "pause":
+            rec.toggle()
+        elif change == "private":
+            rec.private_tab = True
+        elif change == "window":
+            fake.window = {"title": "Bitwarden", "app": "bitwarden", "files": []}
+        else:
+            store.generation = getattr(store, "generation", 0) + 1
+        return "screen words"
+
+    monkeypatch.setattr(ocr, "read_text", read_text)
+    assert rec.step() is None
+    assert store.timeline() == []
+
+
+def test_timestamp_is_taken_at_grab_time(rec, store, monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(recorder.time, "time", lambda: clock[0])
+
+    def read_text(image):
+        clock[0] += 30
+        return "screen words"
+
+    monkeypatch.setattr(ocr, "read_text", read_text)
+    moment = rec.step()
+    assert store.timeline() == [(moment, 1000.0)]
+
+
+@pytest.mark.parametrize("title", [
+    "Rewind", "Rewind - Google Chrome", "Rewind \u2014 Mozilla Firefox",
+    "Rewind and 2 more pages - Microsoft Edge",
+])
+def test_own_window_is_never_grabbed(rec, fake, title):
+    fake.window = {"title": title, "app": "chrome", "files": []}
+    assert rec.step() is None
+    assert fake.grabs == 0
+
+
+@pytest.mark.parametrize("tab", [
+    {"title": "Rewind", "url": "https://example.com"},
+    {"title": "Loading", "url": "http://127.0.0.1:8737/?token=abc"},
+    {"title": "Statement", "url": "https://mybank.example"},
+])
+def test_active_tab_blocks_by_title_or_url(rec, fake, tab):
+    fake.window = {"title": "Page", "app": "chrome", "files": []}
+    rec.tabs = {"ts": time.time(), "urls": [{**tab, "active": True}]}
+    assert rec.step() is None
+    assert fake.grabs == 0
+
+
+def test_own_tab_left_behind_does_not_stop_recording(rec, store):
+    rec.tabs = tabs(("Rewind", True))
+    assert store.meta(rec.step())["tabs"] == []
+
+
+def test_unknown_window_is_skipped_with_error(rec, fake):
+    fake.window = {"title": "", "app": "", "files": []}
+    assert rec.step() is None
+    assert fake.grabs == 0 and rec.error == recorder.NO_WINDOW
+    fake.window = dict(EDITOR)
+    assert rec.step() is not None
+    assert rec.error == ""
+
+
+def test_excluded_files_and_folders_are_not_saved(rec, fake, store, monkeypatch):
+    fake.window = {**EDITOR, "files": ["main.py", "passwords.txt"]}
+    monkeypatch.setattr(desktop, "open_items", lambda: {"folders": ["docs", "bank"]})
+    meta = store.meta(rec.step())
+    assert meta["files"] == ["main.py"] and meta["folders"] == ["docs"]
+
+
+@pytest.mark.parametrize("url, saved", [
+    ("https://a.example/p?q=cats&page=2#secret", "https://a.example/p?q=cats&page=2"),
+    ("https://u:pw@a.example/?access_token=x&api_key=y&code=z&id=7", "https://a.example/?id=7"),
+    ("https://a.example/?v=eyJhbGciOi.x.y&r=abc123abc123abc123abc123abc123ab", "https://a.example/"),
+])
+def test_clean_url(url, saved):
+    assert recorder.clean_url(url) == saved
 
 
 def with_patch(width, height, color="white"):
