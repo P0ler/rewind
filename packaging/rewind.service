@@ -1,0 +1,16 @@
+[Unit]
+Description=Rewind desktop timeline
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart="@BIN@" --no-browser
+Environment=PYTHONUNBUFFERED=1
+# The startup message holds the access token; keep it out of the journal.
+StandardOutput=null
+Restart=on-failure
+RestartSec=5
+UMask=0077
+
+[Install]
+WantedBy=graphical-session.target

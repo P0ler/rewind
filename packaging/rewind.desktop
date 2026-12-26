@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Rewind
+Comment=Search and resume your desktop history
+Exec="@OPEN@"
+Icon=document-open-recent
+Terminal=false
+Categories=Utility;
