@@ -9,7 +9,7 @@ search it, then reopen the tabs, files and folders from that moment.
     .\rewind.cmd          # record your real screen
     .\rewind.cmd token    # token for the browser extension
 
-Ctrl+Alt+P pauses and resumes recording.
+Ctrl+Alt+P pauses and resumes recording on Windows. Hyprland keys are in `hyprland/`.
 
 Hyprland and Ryoku users: see `hyprland/README.md`.
 

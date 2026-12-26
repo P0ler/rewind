@@ -11,4 +11,4 @@
 `desktop/` holds the Windows and Linux backends. `extension/` sends open tabs to
 `/api/tabs`.
 
-`hyprland/` holds keybinds and a matugen colour template.
+`hyprland/` holds Lua (Ryoku) and hyprlang keybinds and a matugen colour template.
