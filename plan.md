@@ -1,16 +1,18 @@
 # Plan
 
-## Done (not yet run in the project environment)
-- Recorder, encrypted storage, text and visual search
-- Timeline UI (themable, vim keys), Resume, exclusions, pause, retention
-- Browser extension, demo data, tests
-- Security fixes; GNOME/KDE portal capture; Sway and niri support
-- Hyprland keybinds and wallpaper colours (`hyprland/`)
+## Working on Windows (2026-12-27)
+- 94 tests pass, 1 skipped (Unix-only)
+- Demo: timeline, text search and description search
+- One real capture saved with its text (about 7 s including first load)
 
-## In progress
-- Installing dependencies, then tests and a demo run
-- Bug review and Linux packaging
+## Written, never run on Linux
+- Capture (grim, GNOME/KDE portal), window backends, install scripts
+- Hyprland/Ryoku keybinds and wallpaper colours
+
+## Not yet tried
+- Resume on a real recording, the browser extension in a real browser
+- Longer real recording: speed, CPU use, storage per day
 
 ## Later
-- Test on Ryoku (Hyprland)
-- Exclude other visible windows, not only the focused one
+- Test on Ryoku
+- License file
