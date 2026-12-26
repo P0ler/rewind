@@ -17,7 +17,7 @@ WEB = Path(__file__).parent / "web"
 
 RECENT = 150  # seconds; the extension reports at least once a minute
 MAX_BROWSERS = 32
-NO_INCOGNITO = ("Recording is paused while this browser is focused: the Rewind extension "
+NO_INCOGNITO = ("Recording is paused while this browser is open: the Rewind extension "
                 "cannot see incognito windows. Turn on 'Allow in Incognito' for it.")
 
 
@@ -111,7 +111,7 @@ class Browsers:
         self._prune(now)
         states = sorted(self.states.values(), key=lambda v: v["focused_at"], reverse=True)
         private = any(v["private"] and now - v["focused_at"] < RECENT for v in states)
-        blind = any(v["focused"] and not v["incognito_allowed"] for v in states)
+        blind = any(not v["incognito_allowed"] for v in states)
         self.recorder.private_tab = private or blind
         if blind:
             self.recorder.error = NO_INCOGNITO
