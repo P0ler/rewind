@@ -36,3 +36,10 @@ select the `extension` folder, then paste the token into its options page.
   a guarantee: pause before viewing anything sensitive.
 - Moments are deleted after `retention_days` (7).
 - The web page is served to 127.0.0.1 only and needs a secret token.
+
+## Known privacy limits
+
+- KDE and X11 check only the focused window against `exclude`.
+- Notifications and launchers on Wayland are not checked and can be captured.
+- The all-windows check needs the compositor's environment variables; a service
+  started without them checks only the focused window.
