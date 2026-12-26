@@ -40,7 +40,7 @@ main{flex:1;min-height:160px;position:relative;margin:10px 20px}
 #empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:var(--mute);border:1px dashed var(--line);border-radius:12px;padding:20px;overflow:auto}
 #empty h2{margin:0 0 6px;color:var(--text);font-size:18px}
 #empty p{margin:0;max-width:460px}
-footer{flex-direction:column;align-items:stretch;border-top:1px solid var(--line);gap:8px}
+footer{flex-direction:column;flex-wrap:nowrap;align-items:stretch;border-top:1px solid var(--line);gap:8px}
 #film{justify-content:safe center;min-height:96px}
 .gap{flex:none;color:var(--mute);font-size:11px;text-align:center;border-left:1px dashed var(--line);border-right:1px dashed var(--line);padding:18px 6px}
 #trackBox{position:relative}
@@ -75,7 +75,7 @@ a{color:var(--accent)}
 /* Tiling-window look: rounded panels, gradient edge, mono type. */
 :root{--accent2:#c58cff;--track:var(--panel);--tick:#4a5a94}
 body{font-family:"JetBrainsMono Nerd Font","JetBrains Mono",ui-monospace,monospace;font-size:13px}
-header b{background:linear-gradient(90deg,var(--accent),var(--accent2));-webkit-background-clip:text;background-clip:text;color:transparent}
+header b span{background:linear-gradient(90deg,var(--accent),var(--accent2));-webkit-background-clip:text;background-clip:text;color:transparent}
 header,footer{background:color-mix(in srgb,var(--panel) 55%,transparent);border-color:var(--line)}
 input,button,select,.thumb,#banner{border-radius:10px}
 button,.thumb{transition:border-color .15s,transform .15s}
@@ -88,7 +88,7 @@ dialog{border:2px solid var(--accent);border-radius:14px}
 </head>
 <body>
 <header>
-  <b>⏪ Rewind</b>
+  <b>⏪ <span>Rewind</span></b>
   <span id="status" role="status">Connecting…</span>
   <input type="search" id="q" placeholder="Search anything you saw…  ( / )" aria-label="Search">
   <label class="check" title="Search by what the picture looks like instead of its text"><input type="checkbox" id="visual"> Describe it</label>
@@ -400,8 +400,8 @@ async function refresh() {
     moments = state.moments; loaded = true; paused = state.paused;
     $('pause').textContent = paused ? 'Resume recording' : 'Pause';
     $('pause').disabled = $('forget').disabled = false;
-    $('status').textContent = paused ? 'Paused' : 'Recording';
-    $('status').className = paused ? 'paused' : 'rec';
+    $('status').textContent = paused ? 'Paused' : state.private ? 'Paused (private window)' : 'Recording';
+    $('status').className = paused || state.private ? 'paused' : 'rec';
     banner(state.error || '');
     const ids = new Set(moments.map(m => m[0]));
     for (const id of thumbs.keys()) if (!ids.has(id)) thumbs.delete(id);
@@ -542,7 +542,7 @@ document.addEventListener('keydown', e => {
     r: openResume, R: openResume,
     Escape: () => { stop(); $('q').value = ''; search(); },
   };
-  const vim = {h: 'ArrowLeft', l: 'ArrowRight'};
+  const vim = {h: 'ArrowLeft', l: 'ArrowRight', H: 'ArrowLeft', L: 'ArrowRight'};
   if (vim[e.key]) keys[vim[e.key]]?.();
   if (keys[e.key]) { e.preventDefault(); keys[e.key](); }
 });
