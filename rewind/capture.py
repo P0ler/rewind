@@ -1,4 +1,4 @@
-"""Screen grabbing. Uses mss, or grim on wlroots-based Wayland."""
+"""Screen grabbing: mss, grim (wlroots Wayland) or the portal (GNOME/KDE Wayland)."""
 import io
 import os
 import shutil
@@ -9,8 +9,10 @@ from PIL import Image
 
 def grab() -> Image.Image:
     if os.environ.get("WAYLAND_DISPLAY"):
-        if not shutil.which("grim"):
-            raise RuntimeError("On Wayland, install 'grim' (Hyprland/Sway).")
+        desktop = os.environ.get("XDG_CURRENT_DESKTOP", "").lower()
+        if "gnome" in desktop or "kde" in desktop or not shutil.which("grim"):
+            from . import portal
+            return portal.grab()
         png = subprocess.run(["grim", "-t", "png", "-"], capture_output=True,
                              check=True, timeout=10).stdout
         return Image.open(io.BytesIO(png)).convert("RGB")
