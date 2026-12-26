@@ -147,11 +147,13 @@ def test_private_browser_blocks_until_it_expires(live, monkeypatch):
     assert not recorder.private_tab
 
 
-def test_focused_browser_without_incognito_access_blocks(live):
+def test_browser_without_incognito_access_blocks(live):
     call, recorder, _ = live
     call("/api/tabs", report("a", incognito_allowed=False))
     assert recorder.private_tab and recorder.error == web.NO_INCOGNITO
     call("/api/tabs", report("a", incognito_allowed=False, focused=False))
+    assert recorder.private_tab  # still open, so still blocked even when unfocused
+    call("/api/tabs", report("a", focused=False))  # access turned on
     assert not recorder.private_tab and recorder.error == ""
 
 
