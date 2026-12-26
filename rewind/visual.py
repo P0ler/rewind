@@ -3,10 +3,14 @@ from pathlib import Path
 
 import numpy as np
 
+from . import config
+
 _models = {}
 
 
 def _model(kind: str, cache: Path):
+    # One shared cache, so demo runs do not download the model again.
+    cache = config.data_dir() / "models"
     if kind not in _models:
         from fastembed import ImageEmbedding, TextEmbedding
         cls = ImageEmbedding if kind == "vision" else TextEmbedding

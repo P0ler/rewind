@@ -19,8 +19,8 @@ Hyprland and Ryoku users: see `hyprland/README.md`.
     .venv/bin/python -m rewind
 
 Needs `grim` on Hyprland/Sway, `kdotool` for window titles on KDE, and
-`xdotool`/`xprintidle` on X11. GNOME and KDE Wayland screen capture is not
-supported yet (it needs the PipeWire portal).
+`xdotool`/`xprintidle` on X11. GNOME and KDE Wayland capture uses the screen
+sharing portal and needs `gi` and GStreamer (see `packaging/README.md`).
 
 ## Browser tabs
 

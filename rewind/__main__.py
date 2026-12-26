@@ -1,6 +1,9 @@
 """Command line: python -m rewind [start|demo|token]"""
 import argparse
+import atexit
+import base64
 import json
+import os
 import shutil
 import subprocess
 import errno
@@ -68,6 +71,9 @@ def main():
     folder = config.data_dir()
     if args.command == "demo":
         folder = Path(tempfile.mkdtemp(prefix="rewind-demo-"))
+        # A throwaway key file keeps demo runs out of the OS keyring.
+        (folder / "key").write_text(base64.b64encode(os.urandom(32)).decode())
+        atexit.register(shutil.rmtree, folder, ignore_errors=True)
     private_dir(folder)
     cfg = config.load(folder)
     if args.command == "token":
