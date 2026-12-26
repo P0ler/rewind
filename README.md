@@ -11,6 +11,8 @@ search it, then reopen the tabs, files and folders from that moment.
 
 Ctrl+Alt+P pauses and resumes recording.
 
+Hyprland and Ryoku users: see `hyprland/README.md`.
+
 ## Run (Linux, not yet tested on a real Linux machine)
 
     python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
