@@ -192,7 +192,7 @@ def make_server(store, recorder, cfg, port=None):
         def guarded(self, handle):
             try:
                 handle()
-            except OSError:
+            except (ConnectionError, TimeoutError):
                 self.close_connection = True  # the client went away
             except Exception as exc:
                 self.reply({"error": f"{type(exc).__name__}: {exc}"}, code=500)
@@ -219,6 +219,7 @@ def make_server(store, recorder, cfg, port=None):
             arg = query.get("q", [""])[0]
             if url.path == "/api/state":
                 return self.reply({"paused": recorder.paused, "error": recorder.error,
+                                   "private": getattr(recorder, "private_tab", False),
                                    "moments": store.timeline()})
             if url.path == "/api/search":
                 if query.get("visual"):
@@ -275,7 +276,8 @@ def make_server(store, recorder, cfg, port=None):
                 # "not minutes > 0" also rejects NaN
                 if type(minutes) not in (int, float) or not minutes > 0 or minutes == math.inf:
                     return self.reply({"error": "minutes must be a positive number"}, code=400)
-                since = time.time() - min(minutes, 10 ** 9) * 60
+                # 0 means everything, including orphaned images and damaged rows.
+                since = 0 if minutes >= 10_000_000 else time.time() - minutes * 60
                 return self.reply({"deleted": store.delete(since=since)})
             if url.path == "/api/resume":
                 ident = parse_id(body.get("id"))
@@ -285,7 +287,13 @@ def make_server(store, recorder, cfg, port=None):
                 if not meta:
                     return self.reply({"error": "not found"}, code=404)
                 plan = resume_plan(meta)  # only what was recorded, never client paths
-                done = [p for p in plan["files"] + plan["folders"] if desktop.open_path(p)]
+                done = []
+                for path in plan["files"] + plan["folders"]:
+                    try:
+                        if desktop.open_path(path):
+                            done.append(path)
+                    except OSError:
+                        pass  # one bad file must not stop the rest
                 return self.reply({"opened": done, "urls": plan["urls"]})
             return self.reply({"error": "not found"}, code=404)
 

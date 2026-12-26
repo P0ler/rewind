@@ -31,6 +31,11 @@ def hotkey(recorder):
             print(f"Rewind {state}", flush=True)
 
 
+def notify(message):
+    if shutil.which("notify-send"):
+        subprocess.run(["notify-send", "Rewind", message], check=False)
+
+
 def control(command, folder, port):
     """Talk to an already running Rewind, for window manager keybinds."""
     base, token = f"http://127.0.0.1:{port}", token_for(folder)
@@ -39,10 +44,10 @@ def control(command, folder, port):
                                          headers={"X-Token": token})
         with urllib.request.urlopen(request, timeout=3) as reply:
             state = "paused" if json.load(reply)["paused"] else "recording"
-        if shutil.which("notify-send"):
-            subprocess.run(["notify-send", "Rewind", f"Rewind is {state}"], check=False)
+        notify(f"Rewind is {state}")
         print(state)
         return
+    urllib.request.urlopen(base + "/", timeout=3).close()  # is it running?
     link = f"{base}/?token={token}"
     for name in ("chromium", "google-chrome-stable", "brave", "microsoft-edge-stable"):
         if shutil.which(name):
@@ -70,7 +75,11 @@ def main():
         return
 
     if args.command in ("pause", "open"):
-        control(args.command, folder, args.port or cfg["port"])
+        try:
+            control(args.command, folder, args.port or cfg["port"])
+        except OSError:
+            notify("Rewind is not running")
+            sys.exit("Rewind is not running")
         return
 
     store = Store(folder)
@@ -89,6 +98,7 @@ def main():
         port = cfg["port"] if args.port is None else args.port
         sys.exit(f"Port {port} is busy. Rewind may already be running; close it, "
                  "or start with --port and another number.")
+    cfg["port"] = server.server_port  # so the recorder skips its own page
     link = f"http://127.0.0.1:{server.server_port}/?token={token_for(folder)}"
     if args.command == "start":
         recorder.start()
