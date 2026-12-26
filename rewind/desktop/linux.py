@@ -32,6 +32,10 @@ def _window():
     if out.startswith("{"):
         data = json.loads(out)
         return data.get("title", ""), int(data.get("pid", 0))
+    out = _run("niri", "msg", "--json", "focused-window")
+    if out.startswith("{"):
+        data = json.loads(out)
+        return data.get("title") or "", int(data.get("pid") or 0)
     out = _run("swaymsg", "-t", "get_tree")
     if out.startswith("{"):
         node = _focused(json.loads(out)) or {}

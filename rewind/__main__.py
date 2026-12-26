@@ -1,9 +1,13 @@
 """Command line: python -m rewind [start|demo|token]"""
 import argparse
+import json
+import shutil
+import subprocess
 import errno
 import sys
 import tempfile
 import threading
+import urllib.request
 import webbrowser
 from pathlib import Path
 
@@ -27,10 +31,30 @@ def hotkey(recorder):
             print(f"Rewind {state}", flush=True)
 
 
+def control(command, folder, port):
+    """Talk to an already running Rewind, for window manager keybinds."""
+    base, token = f"http://127.0.0.1:{port}", token_for(folder)
+    if command == "pause":
+        request = urllib.request.Request(base + "/api/pause", data=b"{}",
+                                         headers={"X-Token": token})
+        with urllib.request.urlopen(request, timeout=3) as reply:
+            state = "paused" if json.load(reply)["paused"] else "recording"
+        if shutil.which("notify-send"):
+            subprocess.run(["notify-send", "Rewind", f"Rewind is {state}"], check=False)
+        print(state)
+        return
+    link = f"{base}/?token={token}"
+    for name in ("chromium", "google-chrome-stable", "brave", "microsoft-edge-stable"):
+        if shutil.which(name):
+            subprocess.Popen([name, f"--app={link}"])  # no tabs or address bar
+            return
+    webbrowser.open(link)
+
+
 def main():
     parser = argparse.ArgumentParser(prog="rewind")
     parser.add_argument("command", nargs="?", default="start",
-                        choices=["start", "demo", "token"])
+                        choices=["start", "demo", "token", "pause", "open"])
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--no-visual", action="store_true")
     parser.add_argument("--port", type=int)
@@ -43,6 +67,10 @@ def main():
     cfg = config.load(folder)
     if args.command == "token":
         print(token_for(folder))
+        return
+
+    if args.command in ("pause", "open"):
+        control(args.command, folder, args.port or cfg["port"])
         return
 
     store = Store(folder)
