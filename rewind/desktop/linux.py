@@ -1,10 +1,10 @@
-"""Linux backend: Hyprland, KDE (kdotool) or X11 (xdotool)."""
+"""Linux backend: Hyprland, Sway, KDE (kdotool) or X11 (xdotool)."""
 import json
 import shutil
 import subprocess
 from pathlib import Path
 
-from .common import SAFE_SUFFIXES, process_info
+from .common import RUNS_ON_WINDOWS, SAFE_SUFFIXES, process_info
 
 
 def _run(*cmd):
@@ -16,11 +16,28 @@ def _run(*cmd):
         return ""
 
 
+def _focused(node):
+    """Depth-first search of a Sway tree for the focused node."""
+    if node.get("focused"):
+        return node
+    for child in node.get("nodes", []) + node.get("floating_nodes", []):
+        found = _focused(child)
+        if found:
+            return found
+    return None
+
+
 def _window():
     out = _run("hyprctl", "activewindow", "-j")
     if out.startswith("{"):
         data = json.loads(out)
         return data.get("title", ""), int(data.get("pid", 0))
+    out = _run("swaymsg", "-t", "get_tree")
+    if out.startswith("{"):
+        node = _focused(json.loads(out)) or {}
+        if not node.get("pid"):  # an empty workspace is focused
+            return "", 0
+        return node.get("name") or "", int(node["pid"])
     for tool in ("kdotool", "xdotool"):
         title = _run(tool, "getactivewindow", "getwindowname")
         if title:
@@ -50,7 +67,12 @@ def open_items():
 
 def open_path(path: str) -> bool:
     p = Path(path)
-    if p.is_dir() or (p.is_file() and p.suffix.lower() in SAFE_SUFFIXES):
+    if path.startswith(("//", "\\\\")) or not p.is_absolute():
+        return False  # no network shares, nothing relative to our own folder
+    # Scripts and web pages can run code; check a symlink's target too.
+    safe = SAFE_SUFFIXES - RUNS_ON_WINDOWS
+    if p.is_dir() or (p.is_file() and p.suffix.lower() in safe
+                      and p.resolve().suffix.lower() in safe):
         subprocess.Popen(["xdg-open", str(p)])
         return True
     return False

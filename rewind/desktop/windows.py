@@ -43,7 +43,8 @@ def open_path(path: str) -> bool:
         return False  # never touch network shares
     suffix = p.suffix.lower()
     if p.is_dir() or (p.is_file() and suffix in SAFE_SUFFIXES - RUNS_ON_WINDOWS):
-        os.startfile(str(p))
+        # A trailing separator stops "foo" from launching a sibling foo.exe or foo.bat.
+        os.startfile(os.path.join(str(p), "") if p.is_dir() else str(p))
         return True
     return False
 
