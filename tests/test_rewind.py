@@ -1,11 +1,15 @@
 import json
+import os
+import socket
 import threading
+import time
 import urllib.error
 import urllib.request
 
 import pytest
 
 from rewind import config, desktop
+from rewind import server as web
 from rewind.server import make_server, token_for
 from rewind.store import Store
 
@@ -82,3 +86,87 @@ def test_server_auth_and_resume(store):
     assert data["resume"]["urls"] == ["https://example.com"]
     server.shutdown()
     server.server_close()
+
+
+class Recorder:
+    paused, error, tabs, private_tab = False, "", None, False
+
+
+@pytest.fixture
+def live(store):
+    recorder = Recorder()
+    server = make_server(store, recorder, dict(config.DEFAULTS), port=0)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    def call(path, body=None):
+        data = body if isinstance(body, (bytes, type(None))) else json.dumps(body).encode()
+        request = urllib.request.Request(
+            f"http://127.0.0.1:{server.server_port}{path}", data,
+            {"X-Token": token_for(store.dir)})
+        try:
+            with urllib.request.urlopen(request, timeout=5) as r:
+                return r.status
+        except urllib.error.HTTPError as err:
+            return err.code
+
+    yield call, recorder, server
+    server.shutdown()
+    server.server_close()
+
+
+def report(ident, **extra):
+    return {"id": ident, "focused": True, "private": False, "incognito_allowed": True,
+            "tabs": [{"url": "https://example.com", "title": ident, "active": True}], **extra}
+
+
+def test_bad_requests(live):
+    call = live[0]
+    for ident in ("", "x", "-1", "%C2%B2", "9" * 40):
+        assert call(f"/api/moment?id={ident}") == 400
+        assert call(f"/api/image?id={ident}") == 400
+    for body in ({}, {"id": "x"}, {"id": 1.5}, {"id": True}, {"id": 2 ** 70}):
+        assert call("/api/resume", body) == 400
+    for minutes in (None, "5", -1, 0, True, float("nan"), float("inf")):
+        assert call("/api/forget", {"minutes": minutes}) == 400
+    for body in (b"[1]", b"null", b"{", b"[" * 100000):
+        assert call("/api/pause", body) == 400
+    for body in ({"id": []}, {"tabs": 5}, {"private": "no"}):
+        assert call("/api/tabs", body) == 400
+    assert call("/api/tabs", {"tabs": [1, {"url": 2}, {"url": "http://["}]}) == 200
+
+
+def test_private_browser_blocks_until_it_expires(live, monkeypatch):
+    call, recorder, server = live
+    call("/api/tabs", report("a", private=True))
+    call("/api/tabs", report("b"))
+    assert recorder.private_tab
+    assert [t["title"] for t in recorder.tabs["urls"]] == ["b"]
+    later = time.time() + web.RECENT + 1
+    monkeypatch.setattr(web.time, "time", lambda: later)
+    server.browsers.expire()
+    assert not recorder.private_tab
+
+
+def test_focused_browser_without_incognito_access_blocks(live):
+    call, recorder, _ = live
+    call("/api/tabs", report("a", incognito_allowed=False))
+    assert recorder.private_tab and recorder.error == web.NO_INCOGNITO
+    call("/api/tabs", report("a", incognito_allowed=False, focused=False))
+    assert not recorder.private_tab and recorder.error == ""
+
+
+def test_port_cannot_be_shared(live, store):
+    server = live[2]
+    with pytest.raises(OSError):
+        make_server(store, Recorder(), dict(config.DEFAULTS), port=server.server_port)
+    with socket.socket() as other:
+        other.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        with pytest.raises(OSError):
+            other.bind(("127.0.0.1", server.server_port))
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX permissions")
+def test_folder_and_token_are_private(tmp_path):
+    token_for(tmp_path / "data")
+    assert (tmp_path / "data").stat().st_mode & 0o777 == 0o700
+    assert (tmp_path / "data" / "token").stat().st_mode & 0o777 == 0o600

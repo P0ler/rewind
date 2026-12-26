@@ -1,5 +1,6 @@
 """Command line: python -m rewind [start|demo|token]"""
 import argparse
+import errno
 import sys
 import tempfile
 import threading
@@ -8,7 +9,7 @@ from pathlib import Path
 
 from . import config
 from .recorder import Recorder
-from .server import make_server, token_for
+from .server import make_server, private_dir, token_for
 from .store import Store
 
 
@@ -38,6 +39,7 @@ def main():
     folder = config.data_dir()
     if args.command == "demo":
         folder = Path(tempfile.mkdtemp(prefix="rewind-demo-"))
+    private_dir(folder)
     cfg = config.load(folder)
     if args.command == "token":
         print(token_for(folder))
@@ -50,7 +52,15 @@ def main():
         fill(store, visual_on=not args.no_visual)
         recorder.paused = True
 
-    server = make_server(store, recorder, cfg, args.port)
+    try:
+        server = make_server(store, recorder, cfg, args.port)
+    except OSError as exc:
+        # Windows reports a port held exclusively by someone else as access denied (10013).
+        if exc.errno != errno.EADDRINUSE and getattr(exc, "winerror", None) not in (10013, 10048):
+            raise
+        port = cfg["port"] if args.port is None else args.port
+        sys.exit(f"Port {port} is busy. Rewind may already be running; close it, "
+                 "or start with --port and another number.")
     link = f"http://127.0.0.1:{server.server_port}/?token={token_for(folder)}"
     if args.command == "start":
         recorder.start()
