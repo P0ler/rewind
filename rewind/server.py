@@ -209,6 +209,9 @@ def make_server(store, recorder, cfg, port=None):
             except ValueError:
                 return self.reply({"error": "bad request"}, code=400)
             query = parse_qs(url.query)
+            if url.path == "/theme.css" and self.headers.get("Host", "").split(":")[0] in ("127.0.0.1", "localhost"):
+                theme = store.dir / "theme.css"
+                return self.reply(theme.read_bytes() if theme.exists() else b"", "text/css")
             if url.path == "/":
                 return self.reply((WEB / "index.html").read_bytes(), "text/html; charset=utf-8")
             if not self.allowed(query):
