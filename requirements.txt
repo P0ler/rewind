@@ -1,0 +1,10 @@
+mss
+pillow
+numpy
+psutil
+rapidocr-onnxruntime
+cryptography
+keyring
+fastembed
+pywin32; sys_platform == "win32"
+pytest
