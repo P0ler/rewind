@@ -38,11 +38,11 @@ class Recorder:
         # Focus may have moved to a private window while grabbing.
         if self._blocked(desktop.active_window()):
             return None
-        self._last = image
         fresh = time.time() - self.tabs["ts"] < 120
         meta = {"title": window["title"], "app": window["app"], "files": window["files"],
                 "folders": desktop.open_items()["folders"],
-                "tabs": self.tabs["urls"] if fresh else [],
+                "tabs": [t for t in self.tabs["urls"] if fresh and not config.excluded(
+                    self.cfg, t.get("title", ""), t.get("url", ""))],
                 "text": ocr.read_text(image)}
         vec = None
         if self.use_visual:
@@ -51,7 +51,9 @@ class Recorder:
             except Exception as exc:
                 self.use_visual = False
                 self.error = f"Visual search is off: {exc}"
-        return self.store.add(capture.to_jpeg(image), meta, vec)
+        moment = self.store.add(capture.to_jpeg(image), meta, vec)
+        self._last = image  # only now, so a failed save is retried
+        return moment
 
     def run(self):
         last_prune = 0
