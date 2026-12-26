@@ -1,6 +1,13 @@
 <!doctype html>
 <meta charset="utf-8">
 <title>Rewind tabs</title>
+<div id="warn" role="alert" hidden style="border:3px solid #b00020;padding:0 1em;max-width:40em">
+  <h2 style="color:#b00020">Warning: private windows may be recorded</h2>
+  <p>This extension cannot see Incognito / InPrivate windows, so Rewind cannot tell when to pause.</p>
+  <p>To fix it, open this extension's details and turn on <b>Allow in Incognito</b>
+    (Edge: <b>Allow in InPrivate</b>). Then reopen this page.</p>
+  <p><button id="details">Open extension details</button></p>
+</div>
 <p>Paste the token printed by <code>python -m rewind token</code>:</p>
 <input id="token" type="password" size="40">
 <button id="save">Save</button> <span id="done"></span>
