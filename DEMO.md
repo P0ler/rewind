@@ -106,7 +106,6 @@ cannot do it".
 - GNOME and KDE Wayland: portal capture code exists but is untested; the README
   still calls it unsupported.
 - No macOS, no audio. The pause hotkey is Windows only; Hyprland uses keybinds.
-- Each demo run leaves a temporary folder (and likely a keyring entry) behind.
 
 ## Likely questions
 

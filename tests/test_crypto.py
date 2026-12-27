@@ -144,3 +144,17 @@ def test_lock_holds_across_processes(tmp_path):
         assert child.poll() is None
     out, _ = child.communicate(timeout=20)
     assert child.returncode == 0 and out.strip() == "in"
+
+
+def test_service_never_falls_back_to_a_key_file(tmp_path, monkeypatch):
+    import keyring
+    import keyring.errors
+
+    def nothing(*args):
+        raise keyring.errors.NoKeyringError
+
+    monkeypatch.setattr(keyring, "get_password", nothing)
+    monkeypatch.setenv("REWIND_REQUIRE_KEYRING", "1")
+    with pytest.raises(RuntimeError, match="not available yet"):
+        crypto.load_key(tmp_path)
+    assert not (tmp_path / "key").exists()

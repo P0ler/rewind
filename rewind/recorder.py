@@ -59,10 +59,12 @@ class Recorder:
         self.private_tab = False
         self._last = None
         self._stop = threading.Event()
+        self._toggling = threading.Lock()
 
     def toggle(self):
-        self.paused = not self.paused
-        return self.paused
+        with self._toggling:  # the hotkey and the page may press at once
+            self.paused = not self.paused
+            return self.paused
 
     def _own_url(self, url) -> bool:
         try:

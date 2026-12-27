@@ -210,9 +210,11 @@ def run(args, tmp):
                 }""")
             first.bring_to_front()
             first.goto(f"{base}/delta")
-            check("returning to a normal window resumes recording",
-                  until(lambda: not recorder.private_tab and f"{base}/delta" in urls()),
-                  state() + f" normal_window={normal_id}")
+            mark = len(bodies)
+            until(lambda: len(bodies) > mark)
+            pause(1500)
+            check("recording stays paused while the private window is still open",
+                  recorder.private_tab, state() + f" normal_window={normal_id}")
             check("the open incognito tab is not listed from a normal window",
                   secret not in urls(), urls())
 

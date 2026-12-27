@@ -46,9 +46,11 @@ cd rewind
 bash packaging/install.sh
 ```
 
-Then log out and in. The installer uses `pacman` for system packages, lets `uv`
+Then log out and in. If `rewind` is not found, add `~/.local/bin` to your
+PATH. The installer uses `pacman` for system packages, lets `uv`
 manage Python 3.12, and adds a `rewind` command, a background service, a menu
-entry and one line in `~/.config/hypr/user.lua`.
+entry and, for Hyprland, one line in `~/.config/hypr/user.lua` (or prints it for
+you to add).
 
 | Key | Action |
 | --- | --- |
@@ -86,7 +88,8 @@ windows. It is for Chrome, Edge, Chromium and similar browsers.
 1. Open `chrome://extensions` and turn on **Developer mode**.
 2. Choose **Load unpacked** and select the `extension` folder (after the Linux
    installer: `~/.local/share/rewind/app/extension`).
-3. Open the extension's options, paste the token from `rewind token`, and save.
+3. Open the extension's options, paste the token from `rewind token` (and the
+   port, if you changed it), and save.
 4. In the extension's details, turn on **Allow in Incognito**. Without it,
    recording stays paused while that browser is open.
 
@@ -116,6 +119,9 @@ starting, so your exclusions are never silently dropped.
 | `exclude` | password managers, private windows, banking and more | skip the screen when a window title, app name or tab address contains one of these |
 | `port` | 8737 | local port for the timeline |
 
+Command options: `--port N`, `--no-browser`, and `--no-visual` (no description
+search).
+
 Set `REWIND_HOME` to keep the data somewhere else.
 
 ## Privacy
@@ -131,7 +137,14 @@ guarantee. Pause before viewing anything sensitive.
 
 - On KDE, X11 and compositors other than Hyprland, niri and Sway, only the
   focused window is checked.
-- Notifications and launchers on Wayland can be captured.
+- Notifications, launchers and password popups on Wayland can be captured.
+- Without the browser extension, private windows are only detected when the
+  window title says so. With it, recording pauses while any private window is
+  open and not minimized.
+- Recording pauses after 2 minutes idle and on hyprlock, swaylock and gtklock.
+  Other lock screens are not detected.
+- Windows and X11 capture one monitor.
+- Ryoku's default keyring has no password, so it does little to protect the key.
 - A service started without the compositor's environment variables checks only
   the focused window.
 

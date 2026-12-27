@@ -1,7 +1,7 @@
 # How it works
 
 1. `recorder.py` wakes every few seconds; skips if paused, idle or excluded.
-2. `capture.py` grabs the screen; unchanged frames are dropped.
+2. `capture.py` grabs the screen (`portal.py` on GNOME and KDE); unchanged frames are dropped.
 3. `ocr.py` reads the text, `visual.py` makes a CLIP vector.
 4. `store.py` encrypts the image and details (`crypto.py`) into SQLite and files.
 5. `server.py` serves `web/index.html` on 127.0.0.1 with a token.

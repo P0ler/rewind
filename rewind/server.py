@@ -124,7 +124,7 @@ class Browsers:
         now = time.time()
         self._prune(now)
         states = sorted(self.states.values(), key=lambda v: v["focused_at"], reverse=True)
-        private = any(v["private"] and now - v["focused_at"] < RECENT for v in states)
+        private = any(v["private"] for v in states)  # open and not minimized
         blind = any(not v["incognito_allowed"] for v in states)
         self.recorder.private_tab = private or blind
         if blind:

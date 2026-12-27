@@ -8,8 +8,8 @@ ConditionEnvironment=WAYLAND_DISPLAY
 ConditionEnvironment=|HYPRLAND_INSTANCE_SIGNATURE
 ConditionEnvironment=|NIRI_SOCKET
 ConditionEnvironment=|SWAYSOCK
-StartLimitIntervalSec=60
-StartLimitBurst=5
+# Keep trying: the keyring may be unlocked well after login.
+StartLimitIntervalSec=0
 
 [Service]
 ExecStart="@BIN@" start --no-browser
@@ -17,7 +17,9 @@ Environment=PYTHONUNBUFFERED=1
 # The startup message holds the access token; keep it out of the journal.
 StandardOutput=null
 Restart=on-failure
-RestartSec=5
+RestartSec=30
+# Never create an unprotected key file just because the keyring is late.
+Environment=REWIND_REQUIRE_KEYRING=1
 UMask=0077
 # Apps reopened by Resume must survive a restart of the recorder.
 KillMode=process

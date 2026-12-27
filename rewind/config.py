@@ -12,7 +12,7 @@ DEFAULTS = {
         # password managers, key stores and sign-in prompts
         "keepass", "bitwarden", "1password", "lastpass", "dashlane", "nordpass",
         "proton pass", "enpass", "roboform", "kwallet", "seahorse", "password",
-        "passphrase", "pinentry", "authenticator", "authy",
+        "passphrase", "pinentry", "polkit", "authentication required", "authenticator", "authy",
         "windows security", "credentialuibroker",
         # private browsing
         "private browsing", "incognito", "inprivate", "(private)",

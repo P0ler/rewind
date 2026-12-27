@@ -207,7 +207,7 @@ def test_not_running(env, monkeypatch, command):
     monkeypatch.setattr(cli, "control", control)
     with pytest.raises(SystemExit, match="not running"):
         run(monkeypatch, command)
-    assert ports == [8737]
+    assert ports == []  # an unknown listener must never receive the token
 
 
 @pytest.mark.parametrize("error, message", [
@@ -221,6 +221,7 @@ def test_something_else_on_the_port(monkeypatch, error, message):
         raise error
 
     monkeypatch.setattr(cli, "control", control)
+    monkeypatch.setattr(cli, "running_port", lambda folder: 8737)
     with pytest.raises(SystemExit, match=message):
         run(monkeypatch, "open")
 

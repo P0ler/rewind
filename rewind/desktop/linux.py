@@ -70,8 +70,22 @@ def _window():
     return "", 0
 
 
+LOCKERS = {"hyprlock", "swaylock", "gtklock"}
+
+
+def _screen_hidden():
+    """True on a lock screen, or in niri's overview, which shows other workspaces."""
+    import psutil
+    if any(p.info["name"] in LOCKERS for p in psutil.process_iter(["name"])):
+        return True
+    if os.environ.get("NIRI_SOCKET"):
+        out = _run("niri", "msg", "--json", "overview-state")
+        return out.startswith("{") and bool(json.loads(out).get("is_open"))
+    return False
+
+
 def active_window():
-    window = _window()
+    window = None if _screen_hidden() else _window()
     if window is None or isinstance(window, _NoWindow):  # nothing to check, and nothing wrong either
         return {"title": "", "app": "", "files": [], "empty": True}
     title, pid = window

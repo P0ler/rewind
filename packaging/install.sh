@@ -55,6 +55,7 @@ rm -rf -- "$prefix/app/rewind" "$prefix/app/extension"
 cp -R -- "$src/rewind" "$prefix/app/rewind"
 if [ -d "$src/extension" ]; then cp -R -- "$src/extension" "$prefix/app/extension"; fi
 cp -- "$src/requirements.txt" "$prefix/app/requirements.txt"
+cp -- "$src/hyprland/matugen-theme.css" "$prefix/matugen-theme.css"
 find "$prefix/app" -type d -name __pycache__ -prune -exec rm -rf -- {} +
 
 # Python 3.12 from uv: Arch's own Python is too new for the libraries.
@@ -127,4 +128,8 @@ else
     manual
 fi
 
+case ":$PATH:" in
+    *":$bin_dir:"*) ;;
+    *) echo "Note: add $bin_dir to your PATH to use the rewind command." ;;
+esac
 echo "Installed. Log out and in, then open Rewind from your application menu."

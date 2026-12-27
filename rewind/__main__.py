@@ -166,7 +166,10 @@ def run(args, folder):
     if args.command in ("pause", "open"):
         port = args.port
         if port is None:
-            port = running_port(folder) or cfg["port"]
+            port = running_port(folder)
+        if port is None:  # anything could be listening; do not send it the token
+            notify("Rewind is not running")
+            sys.exit("Rewind is not running")
         try:
             control(args.command, folder, port)
             return
@@ -194,7 +197,9 @@ def run(args, folder):
 
         # Bind before the slow demo fill, so a busy port is reported at once.
         try:
-            server = make_server(store, recorder, cfg, args.port)
+            # The demo must not collide with the recorder already running.
+            port = 0 if args.command == "demo" and args.port is None else args.port
+            server = make_server(store, recorder, cfg, port)
         except OSError as exc:
             # Windows reports a port held exclusively by someone else as access denied (10013).
             if (exc.errno != errno.EADDRINUSE

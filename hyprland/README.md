@@ -34,6 +34,9 @@ configs only): add `source = ~/rewind/hyprland/rewind.conf` instead.
 
 ## Wallpaper colours
 
+If you used `packaging/install.sh`, use
+`~/.local/share/rewind/matugen-theme.css` as the `input_path` below.
+
 **Ryoku:** the files in `~/.config/matugen/` are Ryoku's own, so leave them. Add
 the block below to `~/.config/ryoku/palette-bridge/matugen.toml`:
 
@@ -53,3 +56,26 @@ if the colours stop following.
 
 **Other setups:** add the `[templates.rewind]` block to
 `~/.config/matugen/config.toml`, then run matugen on your wallpaper.
+
+## niri (untested)
+
+The installer's keys and autostart are for Hyprland only. On Ryoku with niri, add
+this to `~/.config/niri/user.kdl`:
+
+```kdl
+binds {
+    Mod+Shift+Grave { spawn-sh "~/.local/bin/rewind open"; }
+    Mod+Alt+Grave repeat=false { spawn-sh "~/.local/bin/rewind pause"; }
+}
+spawn-sh-at-startup "~/.local/share/rewind/rewind-open --session"
+window-rule {
+    match app-id=r#"^org\.keepassxc\.KeePassXC$"#
+    block-out-from "screen-capture"
+}
+```
+
+`block-out-from "screen-capture"` also hides that window from Rewind's captures.
+`spawn-sh` needs niri 25.08 or newer.
+
+If `~/.config/ryoku/user_edits/hypr/user.lua` exists, `ryoku update` copies it
+over `user.lua`, so put the Rewind line in that file too.

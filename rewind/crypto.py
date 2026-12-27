@@ -125,6 +125,10 @@ def _load_key(data_dir: Path) -> bytes:
     except keyring.errors.NoKeyringError:  # headless Linux
         if _has_data(data_dir):
             raise RuntimeError(lost) from None
+        if os.environ.get("REWIND_REQUIRE_KEYRING"):
+            raise RuntimeError("The system keyring is not available yet. Unlock or set up "
+                               "a keyring, or run Rewind once by hand to use a key file.") from None
+        print(f"Warning: no system keyring. The key is stored unprotected in {key_file}.")
         return _write_key_file(key_file)
     except RuntimeError:
         raise

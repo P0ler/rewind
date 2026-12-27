@@ -7,7 +7,8 @@ import numpy as np
 from . import config
 
 _models = {}
-_lock = threading.Lock()
+# One lock each, so loading the search model never stalls the recorder.
+_locks = {"vision": threading.Lock(), "text": threading.Lock()}
 
 
 def _model(kind: str):
@@ -15,7 +16,7 @@ def _model(kind: str):
     # and would download the model again every time.
     cache = config.data_dir() / "models"
     # Locked so the recorder and web requests never load the same model twice.
-    with _lock:
+    with _locks[kind]:
         if kind not in _models:
             from fastembed import ImageEmbedding, TextEmbedding
             cls = ImageEmbedding if kind == "vision" else TextEmbedding

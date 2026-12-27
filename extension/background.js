@@ -28,7 +28,9 @@ async function send() {
   if (!token) return;
   const all = await chrome.tabs.query({});
   const win = await chrome.windows.getLastFocused().catch(() => null);
-  const isPrivate = Boolean(win && win.incognito);
+  // Any private window that is not minimized may be on screen next to this one.
+  const windows = await chrome.windows.getAll().catch(() => []);
+  const isPrivate = windows.some(w => w.incognito && w.state !== 'minimized');
   // Filtered and capped here too, so long data: URLs cannot exceed the app's size limit.
   const tabs = isPrivate ? [] : all.filter(t => !t.incognito && /^https?:/i.test(t.url))
     .map(t => ({url: t.url, title: t.title, active: t.active && t.windowId === win?.id}))
