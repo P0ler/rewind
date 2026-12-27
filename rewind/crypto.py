@@ -2,7 +2,8 @@
 import base64
 import os
 import sqlite3
-from contextlib import closing
+import tempfile
+from contextlib import closing, contextmanager
 from pathlib import Path
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -24,12 +25,65 @@ def _has_data(data_dir: Path) -> bool:
         return True  # unreadable: assume there is something to protect
 
 
-def _key_file(key_file: Path) -> bytes:
-    key = AESGCM.generate_key(256)
-    fd = os.open(key_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    with os.fdopen(fd, "w") as handle:
-        handle.write(base64.b64encode(key).decode())
+def _decode(text: str, source: str) -> bytes:
+    """The stored key. Damaged or cut-off text is refused, never used."""
+    try:
+        key = base64.b64decode("".join(text.split()), validate=True)
+    except ValueError:  # bad base64 or non-ASCII
+        key = b""
+    if len(key) != 32:
+        raise RuntimeError(f"The encryption key in {source} is damaged. "
+                           "Restore it from a backup, or move the data folder away.")
     return key
+
+
+def _read_key_file(key_file: Path) -> bytes:
+    if os.name == "posix":
+        try:
+            key_file.chmod(0o600)
+        except OSError:  # read-only or foreign file system
+            pass
+    return _decode(key_file.read_text(errors="replace"), str(key_file))
+
+
+def _write_key_file(key_file: Path) -> bytes:
+    """Create the key file whole or not at all. Call with the lock held."""
+    key = AESGCM.generate_key(256)
+    # mkstemp makes the file 0600.
+    fd, temp = tempfile.mkstemp(dir=key_file.parent, prefix="key-", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w") as handle:
+            handle.write(base64.b64encode(key).decode())
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temp, key_file)
+    finally:
+        Path(temp).unlink(missing_ok=True)
+    return key
+
+
+@contextmanager
+def _locked(data_dir: Path):
+    """One process at a time, so two first runs cannot make two keys."""
+    data_dir.mkdir(parents=True, exist_ok=True)
+    with open(data_dir / "key.lock", "a+b") as handle:
+        handle.seek(0)
+        if os.name == "nt":
+            import msvcrt
+            try:
+                msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)  # waits ~10 s
+            except OSError as exc:
+                raise RuntimeError("Another Rewind process is still setting up "
+                                   "the key. Try again.") from exc
+            try:
+                yield
+            finally:
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(handle, fcntl.LOCK_EX)  # released on close
+            yield
 
 
 def load_key(data_dir: Path) -> bytes:
@@ -38,9 +92,14 @@ def load_key(data_dir: Path) -> bytes:
     A new key is never made when encrypted data already exists. A plain key
     file is used only when the system has no keyring at all.
     """
+    with _locked(data_dir):
+        return _load_key(data_dir)
+
+
+def _load_key(data_dir: Path) -> bytes:
     key_file = data_dir / "key"
     if key_file.exists():
-        return base64.b64decode(key_file.read_text())
+        return _read_key_file(key_file)
     name = str(data_dir.resolve())
     try:
         import keyring
@@ -52,20 +111,27 @@ def load_key(data_dir: Path) -> bytes:
             "Restore the keyring entry or key file, or move the folder away.")
     try:
         stored = keyring.get_password(SERVICE, name)
-        if stored:
-            return base64.b64decode(stored)
-        if _has_data(data_dir):
-            raise RuntimeError(lost)
-        key = AESGCM.generate_key(256)
-        keyring.set_password(SERVICE, name, base64.b64encode(key).decode())
-        return key
+        if not stored:
+            if _has_data(data_dir):
+                raise RuntimeError(lost)
+            key = AESGCM.generate_key(256)
+            text = base64.b64encode(key).decode()
+            keyring.set_password(SERVICE, name, text)
+            # A disabled backend accepts the key and silently drops it.
+            if keyring.get_password(SERVICE, name) != text:
+                raise RuntimeError("The system keyring did not keep the key. "
+                                   "Enable a working keyring and try again.")
+            return key
     except keyring.errors.NoKeyringError:  # headless Linux
         if _has_data(data_dir):
             raise RuntimeError(lost) from None
-        return _key_file(key_file)
-    except keyring.errors.KeyringError as exc:
+        return _write_key_file(key_file)
+    except RuntimeError:
+        raise
+    except Exception as exc:  # backends also raise their own OS errors
         raise RuntimeError(f"Could not use the system keyring ({exc}). "
                            "Unlock it and start Rewind again.") from exc
+    return _decode(stored, "the system keyring")
 
 
 class Box:

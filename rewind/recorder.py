@@ -14,25 +14,40 @@ BROWSERS = ("chrome", "chromium", "msedge", "firefox", "brave", "opera", "vivald
 # The timeline's page title, alone or followed by a browser's suffix.
 OWN_TITLE = re.compile(r"Rewind($| [-\u2013\u2014] | and \d+ more )")
 SECRET_NAME = re.compile(r"token|secret|passw|passwd|signature|credential|session|auth|apikey"
-                         r"|(^|[_-])(key|sig|sid|pwd|pass|code|jwt|otp)$", re.I)
+                         r"|cookie|bearer|saml|ticket|(access|private)[_-]?key"
+                         r"|(^|[_-])(key|sig|sid|pwd|pw|pin|pass|code|jwt|otp)$", re.I)
 
 
 def secret_param(part: str) -> bool:
     name, _, value = unquote_plus(part).partition("=")
     if SECRET_NAME.search(name) or value.startswith("eyJ"):
         return True
+    # A link inside a parameter (a redirect, say) can carry its own secrets.
+    inner = re.split(r"[?&#;]", value)[1:]
+    if any("=" in p and secret_param(p) for p in inner):
+        return True
     # Long unbroken mixes of letters and digits are almost always credentials.
     return bool(re.fullmatch(r"(?=.*[A-Za-z])(?=.*\d)[A-Za-z0-9_+/=.-]{32,}", value))
 
 
 def clean_url(url: str) -> str:
-    """Drop the fragment, any user:password and token-like query parameters."""
+    """Drop the fragment, any user:password and token-like parameters."""
     try:
         parts = urlsplit(url)
     except ValueError:
         return ""
     query = "&".join(p for p in parts.query.split("&") if p and not secret_param(p))
-    return urlunsplit((parts.scheme, parts.netloc.rpartition("@")[2], parts.path, query, ""))
+    # Some servers keep the session in the path: /page;jsessionid=...
+    path = re.sub(r";([^;/=]*=[^;/]*)",
+                  lambda m: "" if secret_param(m[1]) else m[0], parts.path)
+    return urlunsplit((parts.scheme, parts.netloc.rpartition("@")[2], path, query, ""))
+
+
+def clean_title(title: str, url: str) -> str:
+    """A page without a title is shown as its address, secrets and all."""
+    if title and url.endswith(title) and any(c in title for c in "?#;@"):
+        return clean_url(url)
+    return title
 
 
 class Recorder:
@@ -101,7 +116,8 @@ class Recorder:
     def _saved_tabs(self) -> list:
         if time.time() - self.tabs["ts"] >= 120:
             return []
-        return [{**t, "url": clean_url(t.get("url", ""))} for t in self.tabs["urls"]
+        return [{**t, "title": clean_title(t.get("title", ""), t.get("url", "")),
+                 "url": clean_url(t.get("url", ""))} for t in self.tabs["urls"]
                 if self._allowed(t.get("title", ""), t.get("url", ""))
                 and t.get("title") != "Rewind" and not self._own_url(t.get("url", ""))]
 
@@ -162,7 +178,15 @@ class Recorder:
                     self.error = ""  # the last failure did not repeat
             except Exception as exc:
                 fault = self.error = f"{type(exc).__name__}: {exc}"
-            self._stop.wait(self.cfg["interval"])
+            self._wait()
+
+    def _wait(self):
+        """A bad interval in config.json must not kill the thread or spin it."""
+        try:
+            self._stop.wait(max(0.5, float(self.cfg["interval"])))
+        except (TypeError, ValueError, OverflowError):
+            self.error = "The interval in config.json is not a usable number."
+            self._stop.wait(config.DEFAULTS["interval"])
 
     def start(self):
         threading.Thread(target=self.run, daemon=True).start()

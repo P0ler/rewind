@@ -319,6 +319,52 @@ def test_clean_url(url, saved):
     assert recorder.clean_url(url) == saved
 
 
+@pytest.mark.parametrize("url, saved", [
+    ("https://a.example/p;jsessionid=abc123?id=7", "https://a.example/p?id=7"),
+    ("https://a.example/p;v=2/q", "https://a.example/p;v=2/q"),
+    ("https://a.example/?next=%2Fcb%3Ftoken%3Dabc&id=7", "https://a.example/?id=7"),
+    ("https://a.example/?u=https%3A%2F%2Fb.example%2F%23access_token%3Dx", "https://a.example/"),
+    ("https://a.example/?next=%2Fsearch%3Fq%3Dcats", "https://a.example/?next=%2Fsearch%3Fq%3Dcats"),
+    ("https://a.example/?SAMLResponse=x&AWSAccessKeyId=y&ticket=z&pin=1&spin=2",
+     "https://a.example/?spin=2"),
+])
+def test_clean_url_hidden_secrets(url, saved):
+    assert recorder.clean_url(url) == saved
+
+
+@pytest.mark.parametrize("title", [
+    "https://a.example/?token=abc", "a.example/?token=abc",
+])
+def test_address_used_as_title_is_cleaned(rec, store, title):
+    rec.tabs = {"ts": time.time(), "urls": [
+        {"url": "https://a.example/?token=abc", "title": title, "active": True}]}
+    saved = store.meta(rec.step())["tabs"]
+    assert saved == [{"url": "https://a.example/", "title": "https://a.example/",
+                      "active": True}]
+
+
+@pytest.mark.parametrize("interval, waited, warned", [
+    (4, 4.0, False), ("2", 2.0, False), (0, 0.5, False), (-1, 0.5, False),
+    ("soon", 4, True), (None, 4, True),
+])
+def test_bad_interval_does_not_kill_or_spin_the_thread(rec, monkeypatch, interval, waited, warned):
+    waits = []
+
+    class OneRound:
+        def is_set(self):
+            return bool(waits)
+
+        def wait(self, seconds):
+            waits.append(seconds)
+
+    monkeypatch.setattr(rec, "step", lambda: None)
+    rec.cfg["interval"] = interval
+    rec._stop = OneRound()
+    rec.run()
+    assert waits == [waited]
+    assert ("interval" in rec.error) is warned
+
+
 def with_patch(width, height, color="white"):
     image = frame(size=(160, 90))
     ImageDraw.Draw(image).rectangle((0, 0, width - 1, height - 1), fill=color)
