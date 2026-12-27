@@ -1,8 +1,13 @@
-"""Linux backend: Hyprland, Sway, KDE (kdotool) or X11 (xdotool)."""
+"""Linux backend: Hyprland, niri, Sway, KDE (kdotool) or X11 (xdotool)."""
 import json
 import os
+import re
 import shutil
+import socket
+import struct
 import subprocess
+import threading
+import time
 from pathlib import Path
 
 from .common import RUNS_ON_WINDOWS, SAFE_SUFFIXES, process_info
@@ -12,9 +17,11 @@ def _run(*cmd):
     if not shutil.which(cmd[0]):
         return ""
     try:
-        return subprocess.run(cmd, capture_output=True, text=True, timeout=3).stdout.strip()
+        done = subprocess.run(cmd, capture_output=True, encoding="utf-8",
+                              errors="replace", timeout=3)
     except (OSError, subprocess.SubprocessError):
         return ""
+    return done.stdout.strip() if done.returncode == 0 else ""
 
 
 def _focused(node):
@@ -26,6 +33,10 @@ def _focused(node):
         if found:
             return found
     return None
+
+
+class _NoWindow(tuple):
+    """("", 0) from a workspace known to be empty."""
 
 
 def _window():
@@ -45,20 +56,23 @@ def _window():
     out = _run("swaymsg", "-t", "get_tree")
     if out.startswith("{"):
         node = _focused(json.loads(out)) or {}
-        if not node.get("pid"):  # an empty workspace is focused
-            return "", 0
+        if not node.get("pid"):  # not a window
+            empty = (node.get("type") == "workspace"
+                     and not node.get("nodes") and not node.get("floating_nodes"))
+            return _NoWindow(("", 0)) if empty else ("", 0)
         return node.get("name") or "", int(node["pid"])
     for tool in ("kdotool", "xdotool"):
         title = _run(tool, "getactivewindow", "getwindowname")
-        if title:
-            pid = _run(tool, "getactivewindow", "getwindowpid")
-            return title, int(pid or 0)
+        pid = _run(tool, "getactivewindow", "getwindowpid")
+        pid = int(pid) if pid.isdigit() else 0
+        if title or pid:  # a window may have an empty title
+            return title, pid
     return "", 0
 
 
 def active_window():
     window = _window()
-    if window is None:  # nothing to check, and nothing wrong either
+    if window is None or isinstance(window, _NoWindow):  # nothing to check, and nothing wrong either
         return {"title": "", "app": "", "files": [], "empty": True}
     title, pid = window
     app, files = process_info(pid) if pid > 0 else ("", [])
@@ -146,6 +160,141 @@ def open_path(path: str) -> bool:
     return False
 
 
+def _connect(display):
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        sock.settimeout(3)
+        # An absolute display name replaces the runtime directory.
+        sock.connect(os.path.join(os.environ.get("XDG_RUNTIME_DIR", ""), display))
+    except OSError:
+        sock.close()
+        raise
+    return sock
+
+
+def _string(text):
+    data = text.encode() + b"\0"
+    return struct.pack("=I", len(data)) + data + b"\0" * (-len(data) % 4)
+
+
+class _WaylandIdle:
+    """Watches ext-idle-notify-v1 (Hyprland, niri, Sway, KDE; not GNOME).
+
+    Speaks the Wayland wire protocol directly, so no package is needed.
+    """
+    TIMEOUT_MS = 1000
+    REGISTRY, CALLBACK, NOTIFIER, SEAT, NOTIFICATION = 2, 3, 4, 5, 6
+
+    def __init__(self, display):
+        self.since = None  # time.monotonic() when input stopped
+        self.alive = True
+        self.buffer = b""
+        self.sock = _connect(display)
+        try:
+            self.supported = self._setup()
+        except (OSError, struct.error, UnicodeDecodeError):
+            self.sock.close()
+            raise
+        if not self.supported:
+            self.sock.close()
+            return
+        self.sock.settimeout(None)
+        self.thread = threading.Thread(target=self._listen, daemon=True)
+        self.thread.start()
+
+    def _send(self, obj, opcode, payload):
+        self.sock.sendall(struct.pack("=II", obj, (8 + len(payload)) << 16 | opcode) + payload)
+
+    def _receive(self):
+        """Return the next event as (object id, opcode, payload)."""
+        while True:
+            if len(self.buffer) >= 8:
+                obj, word = struct.unpack_from("=II", self.buffer)
+                size = word >> 16
+                if size < 8:
+                    raise OSError("bad Wayland message")
+                if len(self.buffer) >= size:
+                    payload, self.buffer = self.buffer[8:size], self.buffer[size:]
+                    return obj, word & 0xffff, payload
+            data = self.sock.recv(4096)
+            if not data:
+                raise OSError("Wayland connection closed")
+            self.buffer += data
+
+    def _setup(self):
+        self._send(1, 1, struct.pack("=I", self.REGISTRY))  # wl_display.get_registry
+        self._send(1, 0, struct.pack("=I", self.CALLBACK))  # wl_display.sync
+        found = {}
+        while True:
+            obj, opcode, payload = self._receive()
+            if obj == self.CALLBACK:
+                break
+            if obj == 1 and opcode == 0:
+                raise OSError("Wayland protocol error")
+            if obj == self.REGISTRY and opcode == 0:  # global
+                name, length = struct.unpack_from("=II", payload)
+                interface = payload[8:8 + length - 1].decode()
+                version = struct.unpack_from("=I", payload, 8 + length + (-length % 4))[0]
+                found.setdefault(interface, (name, version))
+        if "ext_idle_notifier_v1" not in found or "wl_seat" not in found:
+            return False
+        version = min(found["ext_idle_notifier_v1"][1], 2)
+        for interface, obj, bound in (("ext_idle_notifier_v1", self.NOTIFIER, version),
+                                      ("wl_seat", self.SEAT, 1)):
+            self._send(self.REGISTRY, 0, struct.pack("=I", found[interface][0])
+                       + _string(interface) + struct.pack("=II", bound, obj))
+        # Version 2 can ignore idle inhibitors, matching Windows and xprintidle.
+        self._send(self.NOTIFIER, 2 if version >= 2 else 1,
+                   struct.pack("=III", self.NOTIFICATION, self.TIMEOUT_MS, self.SEAT))
+        return True
+
+    def _listen(self):
+        try:
+            while True:
+                obj, opcode, _ = self._receive()
+                if obj == 1 and opcode == 0:
+                    break
+                if obj == self.NOTIFICATION:  # 0 is idled, 1 is resumed
+                    self.since = (time.monotonic() - self.TIMEOUT_MS / 1000
+                                  if opcode == 0 else None)
+        except OSError:
+            pass
+        self.alive = False
+        self.sock.close()
+
+    def seconds(self):
+        since = self.since
+        return 0 if since is None else time.monotonic() - since
+
+
+_watcher = None
+
+
+def _wayland_idle(display):
+    """Seconds without input, or None if the compositor cannot tell us this way."""
+    global _watcher
+    if _watcher is None or not _watcher.alive:
+        try:
+            watcher = _WaylandIdle(display)
+        except (OSError, struct.error, UnicodeDecodeError):
+            return None
+        if not watcher.supported:
+            return None
+        _watcher = watcher
+    return _watcher.seconds()
+
+
 def idle_seconds() -> float:
-    out = _run("xprintidle")
-    return int(out) / 1000 if out.isdigit() else 0
+    display = os.environ.get("WAYLAND_DISPLAY")
+    if not display:
+        out = _run("xprintidle")
+        return int(out) / 1000 if out.isdigit() else 0
+    # xprintidle only sees XWayland's input, so it is never asked on Wayland.
+    seconds = _wayland_idle(display)
+    if seconds is not None:
+        return seconds
+    out = _run("gdbus", "call", "--session", "--dest", "org.gnome.Mutter.IdleMonitor",
+               "--object-path", "/org/gnome/Mutter/IdleMonitor/Core",
+               "--method", "org.gnome.Mutter.IdleMonitor.GetIdletime")
+    found = re.fullmatch(r"\(uint64 (\d+),\)", out)  # milliseconds
+    return int(found[1]) / 1000 if found else 0
