@@ -73,7 +73,7 @@ Checked on 27 December 2026. Sources:
 | | Rewind (from its code, untested) | OpenRecall | screenpipe |
 |---|---|---|---|
 | Platforms | Windows, Linux (untested) | Windows, macOS, Linux | macOS, Windows, Linux |
-| Licence | No licence file yet | AGPLv3 | Source-available; commercial use needs a licence |
+| Licence | MIT | AGPLv3 | Source-available; commercial use needs a licence |
 | Price | Free to run | Open source | Free tier and paid plans |
 | Encryption | AES-256-GCM, built in (timestamps not encrypted) | You encrypt the disk (BitLocker, LUKS, disk image) | "Optional encryption at rest"; optional encrypted sync |
 | Search | Text, and description of the picture | OCR text; README says semantic search | Natural language and full text, including audio transcripts |

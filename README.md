@@ -157,4 +157,6 @@ uv pip install -p .venv -r requirements-dev.txt
 How it works: [flow.md](flow.md). Plan: [plan.md](plan.md). Rules for coding
 agents: [agents.md](agents.md).
 
-There is no license file yet, so all rights are reserved by the author.
+## License
+
+[MIT](LICENSE): use, change and share it, keeping the copyright notice.

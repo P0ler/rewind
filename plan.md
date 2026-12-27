@@ -16,4 +16,3 @@
 ## Later
 - Test on Ryoku
 - Speed and storage benchmark
-- License file
