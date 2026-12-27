@@ -316,7 +316,7 @@ def make_server(store, recorder, cfg, port=None):
                     return self.reply({"error": "not found"}, code=404)
                 plan = resume_plan(meta)  # only what was recorded, never client paths
                 done = []
-                for path in plan["files"] + plan["folders"]:
+                for path in dict.fromkeys(plan["files"] + plan["folders"]):
                     try:
                         # "" or "name" would mean something in our own folder.
                         if os.path.isabs(path) and desktop.open_path(path):
