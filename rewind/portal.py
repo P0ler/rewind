@@ -22,16 +22,23 @@ class Cast:
         self.context = GLib.MainContext()  # private: portal signals arrive here
         self.bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
         self.session = self.pipeline = self.fd = self.image = None
-        self.closed = self.broken = False
+        self.closed = self.broken = self.was_locked = False
         self.stopped = ""  # set when the user said no: never ask again this run
+        for name in ("org.gnome.ScreenSaver", "org.freedesktop.ScreenSaver"):
+            self._subscribe(name, "ActiveChanged", None, self._on_lock, name)
 
     def _call(self, path, iface, method, args=None, name=BUS):
         return self.bus.call_sync(name, path, iface, method, args, None,
                                   self.Gio.DBusCallFlags.NONE, 10000, None)
 
-    def _subscribe(self, iface, signal, path, callback):
-        return self.bus.signal_subscribe(BUS, iface, signal, path, None,
-                                         self.Gio.DBusSignalFlags.NONE, callback)
+    def _subscribe(self, iface, signal, path, callback, sender=BUS):
+        # GDBus delivers to the thread-default context at the time of subscribing.
+        self.context.push_thread_default()
+        try:
+            return self.bus.signal_subscribe(sender, iface, signal, path, None,
+                                             self.Gio.DBusSignalFlags.NONE, callback)
+        finally:
+            self.context.pop_thread_default()
 
     def _request(self, method, signature, args, options):
         """Call a portal method and wait for its Response signal."""
@@ -39,11 +46,19 @@ class Cast:
         sender = self.bus.get_unique_name()[1:].replace(".", "_")
         path = f"{PATH}/request/{sender}/{token}"
         reply = []
-        sub = self._subscribe("org.freedesktop.portal.Request", "Response", path,
-                              lambda *a: reply.append(a[5].unpack()))
+
+        def listen(where):
+            return self._subscribe("org.freedesktop.portal.Request", "Response", where,
+                                   lambda *a: reply.append(a[5].unpack()))
+
+        sub = listen(path)  # before the call, so a fast reply is not missed
         try:
             options["handle_token"] = self.GLib.Variant("s", token)
-            self._call(PATH, CAST, method, self.GLib.Variant(signature, (*args, options)))
+            handle = self._call(PATH, CAST, method,
+                                self.GLib.Variant(signature, (*args, options))).unpack()[0]
+            if handle != path:  # portals older than 0.9 choose their own path
+                self.bus.signal_unsubscribe(sub)
+                path, sub = handle, listen(handle)
             deadline = time.monotonic() + 120  # the user may be reading a dialog
             while not reply and time.monotonic() < deadline:
                 if not self.context.iteration(False):
@@ -51,10 +66,16 @@ class Cast:
         finally:
             self.bus.signal_unsubscribe(sub)
         if not reply:
-            self._call(path, "org.freedesktop.portal.Request", "Close")
+            try:
+                self._call(path, "org.freedesktop.portal.Request", "Close")
+            except self.GLib.Error:
+                pass  # the request is already gone
         if not reply or reply[0][0] != 0:
-            self.stopped = "Screen sharing was not allowed. Restart Rewind to be asked again."
-            raise RuntimeError(self.stopped)
+            # 1 is the user's "no"; anything else during a screen lock is not.
+            if not (reply and reply[0][0] != 1 and self._locked()):
+                self.stopped = ("Screen sharing was not allowed. "
+                                "Restart Rewind to be asked again.")
+            raise RuntimeError(self.stopped or "Screen is locked.")
         return reply[0][1]
 
     def _locked(self):
@@ -68,6 +89,7 @@ class Cast:
 
     def _open(self):
         V = self.GLib.Variant
+        self.was_locked = False
         made = self._request("CreateSession", "(a{sv})", (),
                              {"session_handle_token": V("s", "rewind_" + secrets.token_hex(8))})
         self.session = made["session_handle"]
@@ -98,10 +120,16 @@ class Cast:
             f"pipewiresrc fd={self.fd} {target} always-copy=true ! videoconvert ! "
             "video/x-raw,format={BGRx,BGRA,RGBx,RGBA} ! "
             "appsink name=sink max-buffers=1 drop=true sync=false")
-        self.pipeline.set_state(self.Gst.State.PLAYING)
+        state = self.pipeline.set_state(self.Gst.State.PLAYING)
+        if state == self.Gst.StateChangeReturn.FAILURE:
+            raise RuntimeError("Could not start the PipeWire stream.")
 
     def _on_closed(self, *_):
         self.closed = True
+
+    def _on_lock(self, *a):
+        if a[5].unpack()[0]:
+            self.was_locked = True
 
     def close(self):
         if self.pipeline:
@@ -122,7 +150,8 @@ class Cast:
             pass
         if self.closed:
             # GNOME closes sessions on screen lock; otherwise the user pressed stop.
-            if not self._locked():
+            # The lock may be over by now if recording paused while idle.
+            if not (self.was_locked or self._locked()):
                 self.stopped = "Screen sharing was stopped. Restart Rewind to resume."
             self.close()
         elif self.broken:
