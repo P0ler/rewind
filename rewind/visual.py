@@ -1,4 +1,5 @@
 """Describe-what-you-saw search using a small local CLIP model."""
+import threading
 from pathlib import Path
 
 import numpy as np
@@ -6,16 +7,19 @@ import numpy as np
 from . import config
 
 _models = {}
+_lock = threading.Lock()
 
 
 def _model(kind: str, cache: Path):
     # One shared cache, so demo runs do not download the model again.
     cache = config.data_dir() / "models"
-    if kind not in _models:
-        from fastembed import ImageEmbedding, TextEmbedding
-        cls = ImageEmbedding if kind == "vision" else TextEmbedding
-        _models[kind] = cls(f"Qdrant/clip-ViT-B-32-{kind}", cache_dir=str(cache))
-    return _models[kind]
+    # Locked so the recorder and web requests never load the same model twice.
+    with _lock:
+        if kind not in _models:
+            from fastembed import ImageEmbedding, TextEmbedding
+            cls = ImageEmbedding if kind == "vision" else TextEmbedding
+            _models[kind] = cls(f"Qdrant/clip-ViT-B-32-{kind}", cache_dir=str(cache))
+        return _models[kind]
 
 
 def _unit(vec) -> np.ndarray:
@@ -28,7 +32,16 @@ def embed_image(image, cache: Path) -> bytes:
 
 
 def search(store, query: str, cache: Path, limit: int = 24):
+    """The (id, ts) of the closest matches, best first."""
+    if not query.strip() or limit <= 0:
+        return []
     target = _unit(next(iter(_model("text", cache).embed([query]))))
-    scored = [(float(target @ np.frombuffer(v, dtype=np.float32)), i, ts)
-              for i, ts, v in store.vectors()]
-    return [(i, ts) for _, i, ts in sorted(scored, reverse=True)[:limit]]
+    # A vector of the wrong size is damaged: skip it rather than fail the search.
+    rows = [r for r in store.vectors() if len(r[2]) == target.nbytes]
+    if not rows:
+        return []
+    matrix = np.frombuffer(b"".join(r[2] for r in rows), dtype=np.float32)
+    scores = np.nan_to_num(matrix.reshape(len(rows), -1) @ target, nan=-np.inf)
+    ids = np.array([r[0] for r in rows])
+    best = np.lexsort((ids, scores))[::-1][:limit]  # ties: newest first
+    return [(rows[i][0], rows[i][1]) for i in best]
