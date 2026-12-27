@@ -2,6 +2,7 @@
 import json
 import math
 import os
+import re
 import secrets
 import socket
 import threading
@@ -13,6 +14,8 @@ from urllib.parse import parse_qs, urlparse
 from . import desktop, visual
 
 WEB = Path(__file__).parent / "web"
+LOCAL_HOST = re.compile(r"(127\.0\.0\.1|localhost)(:[0-9]{1,5})?", re.I)
+EXTENSIONS = ("chrome-extension://", "moz-extension://", "safari-web-extension://")
 
 
 RECENT = 150  # seconds; the extension reports at least once a minute
@@ -43,14 +46,25 @@ def token_for(data_dir: Path) -> str:
 
 def safe_url(url) -> bool:
     try:
-        return isinstance(url, str) and urlparse(url).scheme in ("http", "https")
+        if not isinstance(url, str):
+            return False
+        parts = urlparse(url)
+        # "http:page" has no host; a browser would resolve it against our own page.
+        return parts.scheme in ("http", "https") and bool(parts.netloc)
     except ValueError:
         return False
 
 
 def resume_plan(meta: dict) -> dict:
-    return {"urls": [t["url"] for t in meta.get("tabs", []) if safe_url(t.get("url", ""))],
-            "files": meta.get("files", []), "folders": meta.get("folders", [])}
+    """What Resume would open. A damaged or odd field is skipped, not an error."""
+    def items(key):
+        value = meta.get(key)
+        return value if isinstance(value, list) else []
+
+    return {"urls": [t["url"] for t in items("tabs")
+                     if isinstance(t, dict) and safe_url(t.get("url"))],
+            "files": [f for f in items("files") if isinstance(f, str)],
+            "folders": [f for f in items("folders") if isinstance(f, str)]}
 
 
 def parse_id(value):
@@ -179,14 +193,24 @@ def make_server(store, recorder, cfg, port=None):
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
             self.end_headers()
             self.wfile.write(body)
 
+        def local_host(self):
+            return bool(LOCAL_HOST.fullmatch(self.headers.get("Host", "")))
+
+        def local_origin(self):
+            """No Origin (not a web page), our own page, or a browser extension."""
+            origin = self.headers.get("Origin")
+            return (origin is None or origin.startswith(EXTENSIONS)
+                    or origin.lower() == "http://" + self.headers.get("Host", "").lower())
+
         def allowed(self, query):
             # The Host check blocks DNS rebinding; the token blocks other sites.
-            host = self.headers.get("Host", "").split(":")[0]
             given = self.headers.get("X-Token") or query.get("token", [""])[0]
-            return (host in ("127.0.0.1", "localhost")
+            return (self.local_host() and self.local_origin()
                     and secrets.compare_digest(given.encode(), token.encode()))
 
         def guarded(self, handle):
@@ -209,7 +233,7 @@ def make_server(store, recorder, cfg, port=None):
             except ValueError:
                 return self.reply({"error": "bad request"}, code=400)
             query = parse_qs(url.query)
-            if url.path == "/theme.css" and self.headers.get("Host", "").split(":")[0] in ("127.0.0.1", "localhost"):
+            if url.path == "/theme.css" and self.local_host():
                 theme = store.dir / "theme.css"
                 return self.reply(theme.read_bytes() if theme.exists() else b"", "text/css")
             if url.path == "/":
@@ -245,14 +269,18 @@ def make_server(store, recorder, cfg, port=None):
         def post(self):
             try:
                 url = urlparse(self.path)
-                length = int(self.headers.get("Content-Length") or 0)
             except ValueError:
                 return self.reply({"error": "bad request"}, code=400)
-            if length < 0:
+            given = self.headers.get("Content-Length", "0").strip()
+            # int() alone would also take "+5" and "1_0". Chunked bodies are not read.
+            if not re.fullmatch(r"[0-9]{1,18}", given) or "Transfer-Encoding" in self.headers:
                 return self.reply({"error": "bad request"}, code=400)
+            length = int(given)
             if length > 1_000_000:
                 return self.reply({"error": "too large"}, code=413)
             raw = self.rfile.read(length)  # read first, so error replies are not reset
+            if len(raw) != length:  # cut off: an empty body must not toggle anything
+                return self.reply({"error": "bad request"}, code=400)
             if not self.allowed(parse_qs(url.query)):
                 return self.reply({"error": "forbidden"}, code=403)
             try:
@@ -290,9 +318,10 @@ def make_server(store, recorder, cfg, port=None):
                 done = []
                 for path in plan["files"] + plan["folders"]:
                     try:
-                        if desktop.open_path(path):
+                        # "" or "name" would mean something in our own folder.
+                        if os.path.isabs(path) and desktop.open_path(path):
                             done.append(path)
-                    except OSError:
+                    except (OSError, ValueError):
                         pass  # one bad file must not stop the rest
                 return self.reply({"opened": done, "urls": plan["urls"]})
             return self.reply({"error": "not found"}, code=404)
