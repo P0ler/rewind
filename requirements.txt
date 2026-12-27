@@ -1,10 +1,14 @@
+# Runtime libraries for Linux and Windows. Tests: requirements-dev.txt.
 mss
 pillow
 numpy
 psutil
+# Declares Python < 3.13; packaging/install.sh handles newer Pythons.
 rapidocr-onnxruntime
 cryptography
+# Pulls in its own backends: SecretStorage and jeepney (Linux), pywin32-ctypes (Windows).
 keyring
 fastembed
 pywin32; sys_platform == "win32"
-pytest
+# GNOME/KDE Wayland capture also needs gi (PyGObject) and GStreamer. These come
+# from the distro packages (see packaging/install.sh), not from pip.
