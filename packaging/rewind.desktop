@@ -5,4 +5,6 @@ Comment=Search and resume your desktop history
 Exec="@OPEN@"
 Icon=document-open-recent
 Terminal=false
+StartupNotify=false
 Categories=Utility;
+Keywords=history;timeline;screenshot;search;

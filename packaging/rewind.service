@@ -2,15 +2,25 @@
 Description=Rewind desktop timeline
 PartOf=graphical-session.target
 After=graphical-session.target
+# Without these the recorder cannot check every window on screen against the
+# exclude list, so do not start until the compositor has passed them on.
+ConditionEnvironment=WAYLAND_DISPLAY
+ConditionEnvironment=|HYPRLAND_INSTANCE_SIGNATURE
+ConditionEnvironment=|NIRI_SOCKET
+ConditionEnvironment=|SWAYSOCK
+StartLimitIntervalSec=60
+StartLimitBurst=5
 
 [Service]
-ExecStart="@BIN@" --no-browser
+ExecStart="@BIN@" start --no-browser
 Environment=PYTHONUNBUFFERED=1
 # The startup message holds the access token; keep it out of the journal.
 StandardOutput=null
 Restart=on-failure
 RestartSec=5
 UMask=0077
+# Apps reopened by Resume must survive a restart of the recorder.
+KillMode=process
 
 [Install]
 WantedBy=graphical-session.target

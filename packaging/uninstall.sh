@@ -43,6 +43,14 @@ rm -f -- "$config_home/systemd/user/rewind.service" \
     "$data_home/applications/rewind.desktop" "$HOME/.local/bin/rewind"
 systemctl --user daemon-reload 2>/dev/null || true
 
+user_lua=$config_home/hypr/user.lua
+if [ -f "$user_lua" ]; then
+    sed -i --follow-symlinks '/rewind-hypr\.lua.*-- added by the Rewind installer$/d' "$user_lua"
+    if grep -qF 'rewind-hypr.lua' "$user_lua"; then
+        echo "Remove the rewind-hypr.lua line from $user_lua yourself." >&2
+    fi
+fi
+
 if [ "$purge" -eq 1 ] && [ -d "$history" ]; then
     # The key is filed in the keyring under the folder's full path.
     if [ -x "$prefix/venv/bin/python" ]; then
@@ -58,12 +66,12 @@ keyring.delete_password("rewind", str(Path(sys.argv[1]).resolve()))
     # Only Rewind's own files, in case REWIND_HOME points at a shared folder.
     rm -rf -- "$history/frames" "$history/models"
     rm -f -- "$history"/rewind.db* "$history/config.json" "$history/key" \
-        "$history/token" "$history/portal_token"
+        "$history/token" "$history/portal_token" "$history/theme.css"
     rmdir -- "$history" 2>/dev/null || echo "Left other files in $history"
 fi
 
 rm -rf -- "$prefix/app" "$prefix/venv"
-rm -f -- "$prefix/rewind-open"
+rm -f -- "$prefix/rewind-open" "$prefix/rewind-hypr.lua"
 rmdir -- "$prefix" 2>/dev/null || true
 
 echo "Rewind has been removed."

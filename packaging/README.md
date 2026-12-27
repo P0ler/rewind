@@ -1,70 +1,69 @@
-# Installing Rewind on Linux
+# Installing Rewind on Ryoku (Arch, Hyprland)
 
-Not yet tested on a real Linux machine. Works with apt, dnf and pacman systems.
+Not yet tested on a real Linux machine.
 
     bash packaging/install.sh
 
-Run it as your normal user. It asks for `sudo` only for the package manager.
-`--no-packages` skips that step, `--no-enable` stops Rewind starting at login.
-Run it again after updating the source.
+Run it as your normal user, then log out and in. It asks for `sudo` only for
+`pacman` (`uv grim libnotify xdg-utils libglvnd glib2`). Run it again after
+updating the source.
+
+- `--no-packages` skips pacman.
+- `--no-enable` stops Rewind starting at login.
+- `--no-hypr` leaves your Hyprland config alone.
+
+Python 3.12 is downloaded and managed by `uv`; the system Python is not used.
 
 ## What it installs
 
 | Path | Content |
 | --- | --- |
-| `~/.local/share/rewind/` | app, browser extension, virtual environment |
+| `~/.local/share/rewind/` | app, browser extension, Python environment, `rewind-hypr.lua` |
 | `~/.local/bin/rewind` | command: `rewind demo`, `rewind token` |
-| `~/.config/systemd/user/rewind.service` | recorder, tied to the graphical session |
+| `~/.config/systemd/user/rewind.service` | recorder |
 | `~/.local/share/applications/rewind.desktop` | menu entry that opens the timeline |
+| `~/.config/hypr/user.lua` | one added line that loads `rewind-hypr.lua` |
 
 History stays in `~/.rewind`. Load the browser extension from
-`~/.local/share/rewind/app/extension`.
+`~/.local/share/rewind/app/extension`. A Chromium-based browser gives the
+timeline its own window.
 
-## Service
+## Keys
+
+| Key | Action |
+| --- | --- |
+| Super+Shift+` | open the timeline |
+| Super+Alt+` | pause or resume |
+
+This replaces `hyprland/rewind.lua` and `rewind.conf`, which run Rewind from
+`~/rewind` without the service. Do not load both.
+
+## Service and environment
 
     systemctl --user start rewind
     systemctl --user stop rewind      # stop recording
     journalctl --user -u rewind       # errors
 
+The service needs the compositor's `WAYLAND_DISPLAY` and
+`HYPRLAND_INSTANCE_SIGNATURE`, and is skipped without them. At each login
+`rewind-open --session` passes them to systemd and restarts it.
+
+Old-style `hyprland.conf` (the installer does not edit it):
+
+    exec-once = ~/.local/share/rewind/rewind-open --session
+
+niri: run the same command at startup (`spawn-at-startup`).
+
 The service does not see a `REWIND_HOME` set in your shell. To move the data,
 run `systemctl --user edit rewind` and add `Environment=REWIND_HOME=/path`
 under `[Service]`.
 
-### Hyprland and Sway
+## Limits
 
-These do not start `graphical-session.target` or tell systemd about the display
-unless a session manager (such as uwsm) does it. Without one, add this.
-
-Hyprland (`hyprland.conf`):
-
-    exec-once = systemctl --user import-environment WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP HYPRLAND_INSTANCE_SIGNATURE && systemctl --user restart rewind
-
-Sway (`config`):
-
-    exec systemctl --user import-environment WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP SWAYSOCK && systemctl --user restart rewind
-
-## Python
-
-The distro's `/usr/bin/python3` (3.10 or newer) is used, so that the system
-`gi` bindings are visible. `rapidocr-onnxruntime` declares support only below
-Python 3.13; on newer versions the installer overrides that check, which is
-untested.
-
-## System packages
-
-| Purpose | apt | dnf | pacman |
-| --- | --- | --- | --- |
-| Python | `python3 python3-venv python3-gi` | `python3 python3-gobject` | `python python-gobject` |
-| PipeWire capture | `gir1.2-gstreamer-1.0 gir1.2-gst-plugins-base-1.0 gstreamer1.0-plugins-base gstreamer1.0-pipewire` | `gstreamer1 gstreamer1-plugins-base pipewire-gstreamer` | `gstreamer gst-plugins-base gst-plugin-pipewire` |
-| Libraries for OCR | `libgl1 libglib2.0-0t64` (older: `libglib2.0-0`) | `libglvnd-glx glib2` | `libglvnd glib2` |
-| Desktop | `xdg-utils xdg-desktop-portal grim xdotool xprintidle` | `xdg-utils xdg-desktop-portal grim xdotool` | `xdg-utils xdg-desktop-portal grim xdotool xprintidle` |
-
-GNOME also gets `xdg-desktop-portal-gnome`, KDE `xdg-desktop-portal-kde`.
-
-- `kdotool` (KDE window titles) is installed on Fedora. Arch has it in the AUR
-  only; Debian and Ubuntu do not package it.
-- Fedora has no `xprintidle`, so recording does not pause when idle there.
-- On Ubuntu, several of these are in the `universe` repository.
+- GNOME and KDE are not supported by this installer: their capture needs the
+  system's `gi` bindings, which the Python 3.12 environment cannot see.
+- Do not install `xprintidle` on Wayland. It only sees X11 input, so recording
+  would pause while you use native Wayland apps.
 
 ## Uninstall
 
