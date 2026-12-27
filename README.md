@@ -158,7 +158,8 @@ guarantee. Pause before viewing anything sensitive.
 | Screen capture and Sway window list | checked on a headless Sway in CI |
 | A real Linux desktop (Hyprland, niri, Ryoku, GNOME, KDE) | **not tested** |
 | Installer, keybinds, wallpaper colours | **not tested** |
-| Days of real recording (speed, CPU, disk use) | **not measured** |
+| Speed and disk use | synthetic benchmark only (`scripts/benchmark.py`): about 90 KB a moment; text recognition is CPU heavy |
+| Days of real recording | **not tested** |
 
 ## For contributors
 

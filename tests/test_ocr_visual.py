@@ -62,7 +62,7 @@ def test_text_lines_are_joined_and_engine_is_made_once(engine):
     assert ocr.read_text(image) == "first\nsecond"
     engine.result = None
     assert ocr.read_text(image) == ""
-    assert len(engine.made) == 1 and 1 <= engine.made[0]["intra_op_num_threads"] <= 8
+    assert len(engine.made) == 1 and 1 <= engine.made[0]["intra_op_num_threads"] <= 4
 
 
 @pytest.mark.parametrize("mode", ["RGB", "RGBA", "L", "P", "1"])

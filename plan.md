@@ -11,8 +11,9 @@
 ## Not yet tried
 - Any real Linux desktop: installer, keybinds, colours, portal capture, idle
 - Resume on a real recording
-- Longer real recording: speed, CPU use, storage per day
+- Longer real recording to confirm the benchmark
+- Cut OCR cost: it is nearly all of the CPU use (changed-region OCR next)
 
 ## Later
 - Test on Ryoku
-- Speed and storage benchmark
+
