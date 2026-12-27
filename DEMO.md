@@ -9,8 +9,8 @@ work on Windows; Linux is untested. Run it once end to end before showing it.
 
 - Start this well ahead and leave it running. It draws 29 made-up moments, reads
   them with OCR and computes visual vectors. The demo uses a new temporary
-  folder each time and the visual model is cached inside it, so expect a model
-  download on every launch. Do not launch it on stage without a network.
+  folder each time; the visual models download once into `~/.rewind/models`. Run
+  one description search beforehand so both are there.
 - If the port is busy (a real Rewind is running), add `--port 8750`.
 - Allow pop-ups for the timeline page, or Resume's tab may be blocked.
 - Keep the internet on: the demo tabs point to `example.com`.

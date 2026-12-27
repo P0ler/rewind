@@ -31,12 +31,13 @@ def engine(monkeypatch):
 
 @pytest.fixture
 def models(monkeypatch):
-    seen = types.SimpleNamespace(made=[], vector=[3.0, 4.0])
+    seen = types.SimpleNamespace(made=[], caches=[], vector=[3.0, 4.0])
 
     class FakeModel:
         def __init__(self, name, cache_dir):
             time.sleep(0.05)  # long enough for two threads to overlap
             seen.made.append(name)
+            seen.caches.append(cache_dir)
 
         def embed(self, items):
             return iter([np.array(seen.vector) for _ in items])
@@ -100,10 +101,16 @@ def test_blank_query_loads_no_model(models, tmp_path):
 
 
 def test_threads_share_one_model(models, tmp_path):
-    threads = [threading.Thread(target=visual._model, args=("text", tmp_path))
+    threads = [threading.Thread(target=visual._model, args=("text",))
                for _ in range(4)]
     for t in threads:
         t.start()
     for t in threads:
         t.join()
     assert models.made == ["Qdrant/clip-ViT-B-32-text"]
+
+
+def test_model_cache_is_shared_not_the_throwaway_folder(models, tmp_path, monkeypatch):
+    monkeypatch.setenv("REWIND_HOME", str(tmp_path / "home"))
+    visual.embed_image(Image.new("RGB", (4, 4)), tmp_path / "demo" / "models")
+    assert models.caches == [str(tmp_path / "home" / "models")]

@@ -10,8 +10,9 @@ _models = {}
 _lock = threading.Lock()
 
 
-def _model(kind: str, cache: Path):
-    # One shared cache, so demo runs do not download the model again.
+def _model(kind: str):
+    # One shared cache, not the caller's folder: demo runs use a throwaway one
+    # and would download the model again every time.
     cache = config.data_dir() / "models"
     # Locked so the recorder and web requests never load the same model twice.
     with _lock:
@@ -28,14 +29,14 @@ def _unit(vec) -> np.ndarray:
 
 
 def embed_image(image, cache: Path) -> bytes:
-    return _unit(next(iter(_model("vision", cache).embed([image])))).tobytes()
+    return _unit(next(iter(_model("vision").embed([image])))).tobytes()
 
 
 def search(store, query: str, cache: Path, limit: int = 24):
     """The (id, ts) of the closest matches, best first."""
     if not query.strip() or limit <= 0:
         return []
-    target = _unit(next(iter(_model("text", cache).embed([query]))))
+    target = _unit(next(iter(_model("text").embed([query]))))
     # A vector of the wrong size is damaged: skip it rather than fail the search.
     rows = [r for r in store.vectors() if len(r[2]) == target.nbytes]
     if not rows:
