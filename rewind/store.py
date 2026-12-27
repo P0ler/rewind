@@ -73,19 +73,19 @@ class Store:
         with self.lock:
             return self.db.execute(
                 "SELECT id, ts FROM moments WHERE typeof(ts) IN ('real', 'integer') "
-                "ORDER BY ts").fetchall()
+                "ORDER BY ts, id").fetchall()
 
     def search(self, query: str, limit: int = 60):
         """Newest first. Every word must appear in the text, title or app."""
-        words = query.lower().split()
+        words = query.casefold().split()
         hits = []
-        if not words:
+        if not words or limit <= 0:
             return hits
         for moment_id, ts in reversed(self.timeline()):
             m = self.meta(moment_id)
             if m is None:
                 continue
-            hay = " ".join(str(m.get(k) or "") for k in ("text", "title", "app")).lower()
+            hay = " ".join(str(m.get(k) or "") for k in ("text", "title", "app")).casefold()
             if all(w in hay for w in words):
                 hits.append((moment_id, ts))
                 if len(hits) >= limit:
@@ -108,16 +108,21 @@ class Store:
     def delete(self, since: float = 0, until: float = float("inf")) -> int:
         """Remove moments in the time range, including their images.
 
-        A row is kept if its image cannot be removed, so it can be retried;
+        With no lower bound, rows with a damaged timestamp go too, so that
+        retention cannot keep them for ever. A row is kept if its image cannot be removed, so it can be retried;
         OSError is raised after the others have been deleted.
         """
         everything = since <= 0 and until == float("inf")
         with self.lock:
+            # First, so an add in progress is discarded even if the delete fails.
+            self.generation += 1
             if everything:  # includes rows with a damaged timestamp
                 rows = self.db.execute("SELECT id FROM moments")
             else:
                 rows = self.db.execute(
-                    "SELECT id FROM moments WHERE ts >= ? AND ts <= ?", (since, until))
+                    "SELECT id FROM moments WHERE (ts >= ? AND ts <= ?) "
+                    "OR (? AND typeof(ts) NOT IN ('real', 'integer'))",
+                    (since, until, since <= 0))
             ids = [r[0] for r in rows.fetchall()]
             if everything:  # also frames left behind without a row
                 orphans = {int(p.stem) for p in self.frames.glob("*.bin") if p.stem.isdigit()}
@@ -134,9 +139,8 @@ class Store:
                     continue
                 if moment_id not in orphans:
                     gone.append((moment_id,))
-            self.db.executemany("DELETE FROM moments WHERE id = ?", gone)
-            self.db.commit()
-            self.generation += 1
+            with self.db:  # rolls back on failure, so no write lock is left behind
+                self.db.executemany("DELETE FROM moments WHERE id = ?", gone)
             if stuck:
                 raise OSError(f"Could not remove {len(stuck)} image(s); they are still on disk.")
             return len(gone)

@@ -1,4 +1,5 @@
 import base64
+import sqlite3
 import sys
 import threading
 import types
@@ -140,3 +141,47 @@ def test_reads_while_writing(store):
     for thread in threads:
         thread.join()
     assert not errors
+
+
+@pytest.mark.parametrize("until", [30, float("inf")])
+def test_deleted_data_leaves_the_database_file(store, until):
+    for n in range(60):
+        store.add(b"jpeg", {"text": str(n) * (100 + n * 97 % 5000)}, b"v" * 2048, ts=n + 1)
+    query = "SELECT meta, vec FROM moments WHERE ts <= ?"
+    blobs = [b for row in store.db.execute(query, (until,)) for b in row]
+    store.delete(until=until)
+    raw = b"".join(p.read_bytes() for p in store.dir.glob("rewind.db*"))
+    # Pieces, because long blobs are split over several pages.
+    assert not [1 for blob in blobs for i in range(0, len(blob) - 32, 200)
+                if blob[i:i + 32] in raw]
+
+
+def test_retention_removes_rows_with_a_damaged_timestamp(store):
+    old, new, bad = add(store, "old", 100), add(store, "new", 200), add(store, "bad", 300)
+    store.db.execute("UPDATE moments SET ts = 'junk' WHERE id = ?", (bad,))
+    store.db.commit()
+    assert store.delete(since=250) == 0
+    assert store.delete(until=150) == 2
+    assert [p.name for p in store.frames.iterdir()] == [f"{new}.bin"]
+    assert store.timeline() == [(new, 200)] and store.meta(old) is None
+
+
+def test_failed_delete_rolls_back_and_can_be_retried(store):
+    moment = add(store, "word", 100)
+    store.db.execute("CREATE TRIGGER no BEFORE DELETE ON moments "
+                     "BEGIN SELECT RAISE(ABORT, 'disk trouble'); END")
+    with pytest.raises(sqlite3.DatabaseError):
+        store.delete()
+    assert not store.db.in_transaction and store.generation == 1
+    assert store.timeline() == [(moment, 100)]
+    store.db.execute("DROP TRIGGER no")
+    assert store.delete() == 1
+
+
+def test_search_order_limit_and_case(store):
+    first = add(store, "Stra\u00dfe map", 100)
+    second = store.add(b"jpeg", {"title": "STRASSE", "app": "Maps"}, ts=200)
+    assert store.search("strasse map") == [(second, 200), (first, 100)]
+    assert store.search("strasse", limit=1) == [(second, 200)]
+    assert store.search("strasse", limit=0) == [] and store.search("  ") == []
+    assert store.search("strasse missing") == []
