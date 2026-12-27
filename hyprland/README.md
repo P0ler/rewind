@@ -28,13 +28,14 @@ which Ryoku loads last and does not overwrite on update. Then log out and in.
 Plain Super+` is Ryoku's voice key, so Rewind leaves it alone. If you changed
 your Ryoku keybinds, check these two are still free.
 
-**Old-style `hyprland.conf`:** add `source = ~/rewind/hyprland/rewind.conf`
-instead (keys and autostart only). **niri:** add the same commands in its syntax.
+**Old-style `hyprland.conf`** (Hyprland 0.53 to 0.56 only, since 0.57 reads Lua
+configs only): add `source = ~/rewind/hyprland/rewind.conf` instead.
+**niri:** add the same commands in its syntax.
 
 ## Wallpaper colours
 
-**Ryoku:** it does not read `~/.config/matugen/config.toml` for this. Add the
-block below to `~/.config/ryoku/palette-bridge/matugen.toml`:
+**Ryoku:** the files in `~/.config/matugen/` are Ryoku's own, so leave them. Add
+the block below to `~/.config/ryoku/palette-bridge/matugen.toml`:
 
     [templates.rewind]
     input_path = "~/rewind/hyprland/matugen-theme.css"
@@ -46,7 +47,7 @@ above the block (skip them if the file already has a `[config]` section):
     [config]
     reload_apps = false
 
-Then change wallpaper. App theming must be on in Ryoku Settings (Appearance).
+Then change wallpaper. App theming must be on in Ryoku's appearance settings.
 Ryoku's own palette tools also write this file, so check the block is still there
 if the colours stop following.
 

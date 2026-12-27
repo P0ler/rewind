@@ -48,7 +48,7 @@ The service needs the compositor's `WAYLAND_DISPLAY` and
 `HYPRLAND_INSTANCE_SIGNATURE`, and is skipped without them. At each login
 `rewind-open --session` passes them to systemd and restarts it.
 
-Old-style `hyprland.conf` (the installer does not edit it):
+Old-style `hyprland.conf` (Hyprland 0.56 or older; the installer does not edit it):
 
     exec-once = ~/.local/share/rewind/rewind-open --session
 
