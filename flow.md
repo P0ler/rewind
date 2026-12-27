@@ -8,6 +8,10 @@
 6. Search matches text, or a description (CLIP).
 7. Resume reopens recorded tabs, files and folders.
 
+A lock file in the data folder allows one instance per folder, and `port`
+records where it listens. `.github/workflows/ci.yml` runs the tests and a
+headless Sway capture check on Linux.
+
 `desktop/` holds the Windows and Linux backends. `extension/` sends open tabs to
 `/api/tabs`.
 

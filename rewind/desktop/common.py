@@ -85,7 +85,7 @@ def process_info(pid: int):
                 if not cwd:
                     continue
                 path = Path(cwd) / path
-            if _is_share(path):
+            if _is_share(arg) or _is_share(path):  # POSIX reads \\\\host as relative
                 continue
             if path.suffix.lower() in SAFE_SUFFIXES and path.is_file():
                 files.append(str(path))

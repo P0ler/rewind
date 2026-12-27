@@ -7,7 +7,7 @@ work on Windows; Linux is untested. Run it once end to end before showing it.
 
     .venv\Scripts\python.exe -m rewind demo
 
-- Start this well ahead and leave it running. It draws 34 made-up moments, reads
+- Start this well ahead and leave it running. It draws 29 made-up moments, reads
   them with OCR and computes visual vectors. The demo uses a new temporary
   folder each time and the visual model is cached inside it, so expect a model
   download on every launch. Do not launch it on stage without a network.
@@ -93,12 +93,13 @@ cannot do it".
   Scripts and HTML files are not reopened. Folders mean File Explorer windows on
   Windows and shell working directories on Linux.
 - Tabs need the browser extension, written for Chromium-based browsers.
-- Exclusions match the focused window's title and app name. Anything sensitive
-  visible elsewhere on screen is captured. It is not a guarantee.
+- Exclusions match window titles and app names. All visible windows are checked
+  on Windows, Hyprland, niri and Sway, only the focused one elsewhere. It is not
+  a guarantee.
 - Encryption protects files at rest, not against software running as you. With
   no system keyring, the key is a 0600 file beside the data.
-- Idle detection on Linux relies on `xprintidle` (X11), so on Wayland it will
-  probably keep recording while you are away (unchanged screens are dropped).
+- Idle detection on Wayland uses the compositor's idle protocol; it is untested
+  on a real desktop.
 - Windows and X11 capture the primary monitor only.
 - Search decrypts records as it goes; speed on a week of history is unmeasured.
 - Moments are kept 7 days by default.
